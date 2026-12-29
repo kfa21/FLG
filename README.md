@@ -11,6 +11,12 @@ It gives you four pages in one screen:
 | **Standard Data** | Searchable 255-row lookup table. ASME B16.5 and AWWA C207 rows come from the workbook `Std Lookup DB`; all ASME B16.47 Series A/B rows are verified to ASME B16.47-2025. |
 | **Audit & QA** | Independent review of the workbook calculations, data errors, sample impact and suggested improvements. |
 
+## Live site
+
+GitHub Pages: <https://kfa21.github.io/FLG/>
+
+The `.github/workflows/pages.yml` workflow assembles `public/` and `src/` into `_site` and deploys it on every push to `main`.
+
 ## Run
 
 No packages are needed. The project uses only Bun and browser-native JavaScript.
@@ -42,9 +48,9 @@ bun test
 The tests check:
 
 - the single-item workbook example (dimensions, bolting, weights);
-- the 9 BOM lines that do not use B16.47 against the workbook columns;
+- the 7 BOM lines unaffected by the B16.47 and blind-cover corrections against the workbook columns;
 - all 132 verified ASME B16.47 rows against a reference fixture extracted from ASME B16.47-2025 tables 32–42 and General Note (h);
-- the corrected sample lines N5, N6 and V-202 and the sample totals: 19 joints, 556 studs, 1,112 nuts, 28,883.7 kg;
+- the corrected sample lines N5, N6, V-202, HX-101 Channel Cover and V-201 Top Body Flange, and the sample totals: 19 joints, 556 studs, 1,112 nuts, 28,604.3 kg;
 - database size (109 B16.5 + 132 B16.47 + 14 AWWA), bolt-count multiples and radial geometry;
 - audit correction scenarios and input validation.
 
@@ -68,7 +74,7 @@ AUDIT.md          Detailed calculation review and recommendations
 
 ## Calculation basis
 
-The default mode reproduces the workbook:
+The default mode uses workbook R.01 arithmetic with verified ASME B16.47 data and one corrected stack rule:
 
 - pressure ratings: ASME B16.5 Group 1.1 at 38 °C (1.96, 5.1, 10.21, 15.32, 25.53, 42.55 MPa);
 - material density: 7,850 kg/m³ for A105 carbon steel, 7,930 kg/m³ for SS316;
@@ -76,6 +82,7 @@ The default mode reproduces the workbook:
 - gasket factors: spiral-wound RF/FF `m = 3.0`, `y = 69 MPa`; RTJ ring `m = 5.5`, `y = 179.3 MPa`;
 - standard geometry and RF stud length: verified ASME B16.47-2025 rows for NPS 26–60, workbook rows for B16.5/AWWA; RTJ adds 15 mm;
 - bolt-hole diameter: tabulated value for ASME B16.47 rows; workbook rule for other standard rows;
+- non-standard blind cover: one flange thickness + cover thickness + two nut heights + 18.3 mm allowance; flange pairs and tubesheet joints use two flange thicknesses;
 - weights: annular flange disc + full-OD cover/tubesheet disc + stud shank + two estimated heavy-hex nuts, using `π = 3.1416` and component-wise rounding as in the sheet.
 
 The workbook file available for this project was the extracted sheet content, not the original VBA/JS source. Non-standard rules were reconstructed to reproduce both sample rows (HX-101 and V-201). They are screening estimates, not ASME VIII Appendix 2 flange designs.
@@ -84,7 +91,7 @@ The workbook file available for this project was the extracted sheet content, no
 
 - Read **AUDIT.md** or the in-app **Audit & QA** page before using results.
 - The ASME B16.47 Series A/B rows were replaced with values from ASME B16.47-2025 tables 32–42 and General Note (h). Confirm against your licensed copy and project specification before fabrication.
-- Because the verified B16.47 rows replace the workbook values, sample lines N5, N6 and V-202 no longer match workbook R.01. The sample total is 28,883.7 kg with verified data, compared with 25,877.3 kg in the workbook.
+- Because the verified B16.47 rows and the blind-cover stack fix are now the default, five sample lines no longer match workbook R.01: N5, N6, V-202, HX-101 Channel Cover and V-201 Top Body Flange. The sample total is 28,604.3 kg, compared with 25,877.3 kg in the workbook.
 - Weights are approximate solid-body estimates, not vendor weights.
 - Edits to the BOM are stored in this browser only (`localStorage`). Use **Export CSV** to keep a copy.
 

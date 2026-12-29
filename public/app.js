@@ -13,17 +13,18 @@ import {
   formatNumber,
   roundTo,
   selectStandardName,
-} from "/src/calc.js";
-import { STANDARD_DB } from "/src/data.js";
+} from "./src/calc.js";
+import { STANDARD_DB } from "./src/data.js";
 import {
   DEFAULT_SINGLE_ITEM,
   SAMPLE_BOM,
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
+  VERIFIED_NONSTD_BLIND_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
   WORKBOOK_SINGLE_EXPECTED,
-} from "/src/samples.js";
+} from "./src/samples.js";
 
 const STORAGE_KEY = "kfa-flange-bom-r01-v1";
 const PAGE_META = {
@@ -286,7 +287,7 @@ function calculatorHtml() {
           </div>
           <div class="form-note">
             <span>${ICON.info}</span>
-            <span>Amber fields are inputs. Results use the workbook R.01 basis: B16.5 Group 1.1 pressure rating, carbon-steel bolting density and component rounding.</span>
+            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 data and a one-flange non-standard blind-cover stack.</span>
           </div>
         </form>
       </div>
@@ -360,7 +361,7 @@ function resultHtml(r) {
 
         <div class="result-tables">
           <div class="subpanel">
-            <div class="subpanel-title"><span>Design basis</span><span>Workbook R.01</span></div>
+            <div class="subpanel-title"><span>Design basis</span><span>Current verified basis</span></div>
             <table class="metric-table">
               <tbody>
                 <tr><td>Applicable design standard</td><td class="val">${esc(r.applicableStandard)}</td><td class="unit">—</td></tr>
@@ -581,8 +582,8 @@ function bomHtml() {
       </div>
 
       <div class="bom-footnote">
-        <span>Workbook R.01 basis. Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header.</span>
-        <span>ASME B16.47 rows use verified data from the 2025 edition.</span>
+        <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header.</span>
+        <span>ASME B16.47 rows use verified 2025 data; non-standard blind covers use one flange thickness.</span>
       </div>
     </section>
   `;
@@ -1009,22 +1010,22 @@ const FINDINGS = [
       "NPS 36 CL300 A: OD 1270 / BCD 1168.4 / thk 103.4 mm; 32 × 2 in × 340 mm",
       "NPS 30 CL150 B: OD 887 / BCD 846.1 / thk 42.9 mm; 44 × 0.75 in × 145 mm",
       "NPS 58 CL600 A: OD 1905 / BCD 1746.2 / thk 222.2 mm; 32 × 3.25 in × 655 mm RF",
-      "Sample total: 25,877.3 → 28,883.7 kg; studs 564 → 556",
+      "Sample total: 25,877.3 → 28,883.7 kg before the blind fix; studs 564 → 556",
       "132 B16.47 rows; all 132 are locked by reference regression tests",
     ],
     rec: "Keep the source edition and verification date with the data. Recheck against the project's licensed copy and specification before fabrication.",
   },
   {
-    severity: "high",
-    title: "Non-standard blind-cover stud length adds a second flange thickness",
-    text: "For a blind joint the stack-up has one flange, one cover and two nuts. The workbook's non-standard length uses two flange thicknesses, adding one full flange thickness of unused stud. Flange pairs and tubesheet joints are not affected.",
+    severity: "info",
+    title: "Resolved: non-standard blind-cover stud length now uses one flange thickness",
+    text: "A blind joint stack has one flange, one cover and two nuts. The default rule now uses one flange thickness, the cover thickness, two nut heights and the 18.3 mm allowance. Flange pairs and tubesheet joints keep two flanges. HX-101 Channel Cover and V-201 Top Body Flange now use the shorter stud length.",
     evidence: [
-      "HX-101 cover: 567 mm → 399 mm (−168 mm)",
-      "V-201 cover: 680 mm → 482 mm (−198 mm)",
-      "Sample fastener weight: −279.4 kg from this rule alone",
-      "Uses 18.3 mm fixed allowance + 2 nut heights",
+      "HX-101 cover: 567 → 399 mm; line total 3,449.2 → 3,353.1 kg",
+      "V-201 cover: 680 → 482 mm; line total 12,765.2 → 12,581.9 kg",
+      "Sample BOM: −279.4 kg from this fix; current default total 28,604.3 kg",
+      "HX-101 Body Girth (Flange + Tubesheet + Flange): 591 mm unchanged",
     ],
-    rec: "Use one flange thickness for Flange + Blind Cover. Keep 2 × flange + tubesheet for the three-component joint. Recheck stud projection and standard thread length after the fix.",
+    rec: "Keep this stack rule. Recheck stud projection and thread engagement for final custom flange designs.",
   },
   {
     severity: "high",
@@ -1132,8 +1133,8 @@ function findingHtml(finding, index) {
 
 function auditHtml() {
   const base = calculateBom(SAMPLE_BOM);
-  const calcFixes = calculateBom(SAMPLE_BOM, { correctBlindStudLength: true, correctFastenerDensity: true });
-  const full = calculateBom(SAMPLE_BOM, { correctBlindStudLength: true, correctFastenerDensity: true, correctHoleClearance: true, useMaterialPressureGroup: true });
+  const calcFixes = calculateBom(SAMPLE_BOM, { correctFastenerDensity: true });
+  const full = calculateBom(SAMPLE_BOM, { correctFastenerDensity: true, correctHoleClearance: true, useMaterialPressureGroup: true });
   const b = base.totals.totalWeightKg;
   const c2 = calcFixes.totals.totalWeightKg;
   const c3 = full.totals.totalWeightKg;
@@ -1155,9 +1156,9 @@ function auditHtml() {
         } else issues += 1;
       }
     }
-    // The three B16.47 lines use verified data, so only the nine unchanged
-    // lines are compared with workbook R.01.
-    for (const index of [0, 1, 2, 3, 6, 7, 8, 9, 10]) {
+    // The B16.47 lines and the two blind covers use corrected rules, so only
+    // the seven unaffected lines are compared with workbook R.01.
+    for (const index of [0, 1, 2, 3, 6, 7, 8]) {
       const line = base.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
       for (const [key, value] of Object.entries(expected)) {
@@ -1174,6 +1175,14 @@ function auditHtml() {
         if (Math.abs(got - value) > tolerance) issues += 1;
       }
     }
+    for (const [index, expected] of Object.entries(VERIFIED_NONSTD_BLIND_EXPECTED)) {
+      const line = base.lines[Number(index)];
+      for (const [key, value] of Object.entries(expected)) {
+        const got = key === "fastenerWeightKg" ? line.result[key] : roundTo(line.result[key], 1);
+        const tolerance = key === "fastenerWeightKg" ? 0.006 : 0.051;
+        if (Math.abs(got - value) > tolerance) issues += 1;
+      }
+    }
     if (base.totals.totalWeightKg !== VERIFIED_BOM_TOTALS.totalWeightKg) issues += 1;
     if (base.totals.jointQty !== VERIFIED_BOM_TOTALS.jointQty) issues += 1;
     if (base.totals.totalStuds !== VERIFIED_BOM_TOTALS.totalStuds) issues += 1;
@@ -1182,9 +1191,9 @@ function auditHtml() {
   })();
 
   const checks = [
-    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: the single example and the 9 non-B16.47 BOM lines match workbook R.01 within display rounding." : `${parityIssues} parity mismatch(es) found.` },
+    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: the single example and the 7 unaffected BOM lines match workbook R.01 within display rounding." : `${parityIssues} parity mismatch(es) found.` },
     { cls: "", svg: STAT_ICON.check, text: `${b1647Count} ASME B16.47 rows match ASME B16.47-2025 tables 32–42 and General Note (h); all 132 are locked by reference regression tests.` },
-    { cls: "fail", svg: STAT_ICON.fail, text: "Non-standard blind stud lengths overcount one flange thickness (HX-101 and V-201)." },
+    { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
     { cls: "warn", svg: STAT_ICON.warn, text: "SS316 rows use Group 1.1 pressure ratings and carbon-steel fastener density." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt-hole clearance uses +3/16 in above 1 in for workbook-basis rows; B16.47 rows now use tabulated hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Standard bore is NPS × 25.4 mm (pipe OD), and weights are simplified solid-body estimates." },
@@ -1196,11 +1205,11 @@ function auditHtml() {
       <div class="verify-icon">${STAT_ICON.check}</div>
       <div>
         <span class="eyebrow">Workbook arithmetic</span>
-        <h2>Verified B16.47 data changes three sample lines; the other arithmetic matches R.01.</h2>
-        <p>The engine reproduces the single-item example and the 9 non-B16.47 BOM lines. N5, N6 and V-202 now use verified ASME B16.47-2025 dimensions and bolting, so they intentionally differ from workbook R.01. The remaining findings below are workbook rules that are not corrected by default.</p>
+        <h2>Verified data and the blind-cover fix change five sample lines; the other 7 match R.01.</h2>
+        <p>The engine reproduces the single-item example and the 7 unaffected BOM lines. N5, N6 and V-202 use verified ASME B16.47-2025 data. HX-101 Channel Cover and V-201 Top Body Flange use the corrected one-flange blind stack. These five lines intentionally differ from workbook R.01. The remaining findings below are workbook rules that are not corrected by default.</p>
       </div>
       <div class="verify-nums">
-        <div><span>R.01 lines matched</span><strong>9 / 12</strong></div>
+        <div><span>R.01 lines matched</span><strong>7 / 12</strong></div>
         <div><span>Total weight</span><strong>${fmt(b, 1)} kg</strong></div>
         <div><span>Studs</span><strong>${base.totals.totalStuds}</strong></div>
         <div><span>Nuts</span><strong>${base.totals.totalNuts.toLocaleString("en-US")}</strong></div>
@@ -1215,17 +1224,17 @@ function auditHtml() {
       <aside class="audit-side">
         <section class="panel impact-card">
           <h3>Impact on the sample BOM</h3>
-          <p class="sub">Workbook R.01 used the unverified B16.47 rows. The later rows also correct the remaining calculation rules. Changes in the last two rows are measured from the current verified-lookup default.</p>
+          <p class="sub">The current default includes verified B16.47 data and the one-flange blind-cover stack. The later rows correct the remaining calculation rules. Changes in the last two rows are measured from the current default.</p>
           <table class="impact-table">
             <thead><tr><th>Basis</th><th>Total weight</th><th>Change</th></tr></thead>
             <tbody>
-              <tr><td>Workbook R.01 as supplied (old B16.47 rows)</td><td>${fmt(workbookTotal, 1)} kg</td><td>—</td></tr>
-              <tr><td>Verified B16.47 lookup (current default)</td><td>${fmt(b, 1)} kg</td><td><span class="pos delta">+${fmt(dataDelta, 1)} kg</span></td></tr>
-              <tr><td>+ Stud length + SS density</td><td>${fmt(c2, 1)} kg</td><td><span class="${d2 < 0 ? "neg" : "pos"} delta">${d2 > 0 ? "+" : ""}${fmt(d2, 1)} kg</span></td></tr>
+              <tr><td>Workbook R.01 as supplied</td><td>${fmt(workbookTotal, 1)} kg</td><td>—</td></tr>
+              <tr><td>Verified B16.47 + blind-cover fix (current default)</td><td>${fmt(b, 1)} kg</td><td><span class="pos delta">+${fmt(dataDelta, 1)} kg</span></td></tr>
+              <tr><td>+ SS fastener density</td><td>${fmt(c2, 1)} kg</td><td><span class="${d2 < 0 ? "neg" : "pos"} delta">${d2 > 0 ? "+" : ""}${fmt(d2, 1)} kg</span></td></tr>
               <tr><td>Full corrected basis*</td><td>${fmt(c3, 1)} kg</td><td><span class="${d3 < 0 ? "neg" : "pos"} delta">${d3 > 0 ? "+" : ""}${fmt(d3, 1)} kg</span></td></tr>
             </tbody>
           </table>
-          <div class="impact-note">* Also uses B16.5 Group 2.2 ratings for SS316 and ASME hole clearance for non-standard estimates. Because the reconstructed non-standard geometry uses the hole diameter, the hole fix also shrinks custom OD/BCD slightly. The last two rows are measured from the verified-lookup total. V-201 stud count stays 76 but its OD and thickness reduce at 1.90 MPa.</div>
+          <div class="impact-note">The current default is +${fmt(dataDelta, 1)} kg above workbook R.01: verified B16.47 data adds 3,006.4 kg and the blind-cover fix removes 279.4 kg. * Also uses B16.5 Group 2.2 ratings for SS316 and ASME hole clearance for non-standard estimates. Because the reconstructed non-standard geometry uses the hole diameter, the hole fix slightly shrinks custom OD/BCD. V-201 stud count stays 76 but its OD and thickness reduce at 1.90 MPa.</div>
         </section>
 
         <section class="panel checks-card">

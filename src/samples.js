@@ -79,10 +79,18 @@ export const VERIFIED_B16_47_BOM_EXPECTED = {
   11: { studDiaIn: 3.25, holeDiaMm: 85.7, studQty: 32, totalStuds: 32, totalNuts: 64, flangeOdMm: 1905, bcdMm: 1746.2, flangeThkMm: 222.2, coverThkMm: 0, studLengthMm: 670, fastenerWeightKg: 1338.84, flangeAndCoverWeightKg: 3996.7, totalWeightKg: 5335.5 },
 };
 
-// Sample BOM totals with the verified ASME B16.47 rows in use.
+// Regression expectations for the two non-standard blind-cover lines now on
+// the corrected one-flange stack (HX-101 Channel Cover and V-201 Top Body Flange).
+export const VERIFIED_NONSTD_BLIND_EXPECTED = {
+  9: { studLengthMm: 399, fastenerWeightKg: 299.8, flangeAndCoverWeightKg: 3053.3, totalWeightKg: 3353.1 },
+  10: { studLengthMm: 482, fastenerWeightKg: 608.66, flangeAndCoverWeightKg: 11973.2, totalWeightKg: 12581.9 },
+};
+
+// Sample BOM totals with verified ASME B16.47 rows and the one-flange
+// non-standard blind-cover stack in use.
 export const VERIFIED_BOM_TOTALS = {
   jointQty: 19,
   totalStuds: 556,
   totalNuts: 1112,
-  totalWeightKg: 28883.7,
+  totalWeightKg: 28604.3,
 };

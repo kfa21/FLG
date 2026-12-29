@@ -13,6 +13,7 @@ import {
   SAMPLE_BOM,
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
+  VERIFIED_NONSTD_BLIND_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
   WORKBOOK_SINGLE_EXPECTED,
@@ -55,16 +56,17 @@ describe("workbook parity: single-item example", () => {
 
 describe("workbook parity: 12-line BOM", () => {
   const calc = calculateBom(SAMPLE_BOM);
-  const UNCHANGED_BY_B16_47 = [0, 1, 2, 3, 6, 7, 8, 9, 10];
+  const UNCHANGED_BY_CORRECTIONS = [0, 1, 2, 3, 6, 7, 8];
   const CORRECTED_BY_B16_47 = [4, 5, 11];
+  const CORRECTED_BLIND_COVER = [9, 10];
 
   test("all 12 lines calculate", () => {
     expect(calc.lines).toHaveLength(12);
     expect(calc.invalidCount).toBe(0);
   });
 
-  test("the nine non-B16.47 lines match the workbook columns", () => {
-    for (const index of UNCHANGED_BY_B16_47) {
+  test("the seven unaffected lines match the workbook columns", () => {
+    for (const index of UNCHANGED_BY_CORRECTIONS) {
       const line = calc.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
       expect(line.ok).toBe(true);
@@ -86,6 +88,19 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
+  test("the corrected blind-cover lines differ from workbook R.01", () => {
+    for (const index of CORRECTED_BLIND_COVER) {
+      const line = calc.lines[index];
+      const workbook = WORKBOOK_BOM_EXPECTED[index];
+      expect(line.ok).toBe(true);
+      expect(line.result.totalWeightKg).not.toBe(workbook.totalWeightKg);
+      for (const [key, value] of Object.entries(VERIFIED_NONSTD_BLIND_EXPECTED[index])) {
+        const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
+        expect(Math.abs(line.result[key] - value)).toBeLessThanOrEqual(tolerance);
+      }
+    }
+  });
+
   test("the corrected B16.47 sample lines match verified-data expectations", () => {
     for (const [index, expected] of Object.entries(VERIFIED_B16_47_BOM_EXPECTED)) {
       const line = calc.lines[Number(index)];
@@ -97,14 +112,14 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
-  test("grand totals use the verified B16.47 data", () => {
+  test("grand totals use the verified B16.47 data and corrected blind stack", () => {
     expect(calc.totals.jointQty).toBe(VERIFIED_BOM_TOTALS.jointQty);
     expect(calc.totals.totalStuds).toBe(VERIFIED_BOM_TOTALS.totalStuds);
     expect(calc.totals.totalNuts).toBe(VERIFIED_BOM_TOTALS.totalNuts);
     expect(calc.totals.totalWeightKg).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
     const lineSum = roundTo(calc.lines.reduce((sum, line) => sum + line.result.totalWeightKg, 0), 1);
     expect(lineSum).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
-    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(3006.4);
+    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(2727.0);
   });
 });
 
@@ -241,24 +256,26 @@ describe("verified ASME B16.47 lookup rows", () => {
 });
 
 describe("audit corrections", () => {
-  const fixedCalcOnly = { correctBlindStudLength: true, correctFastenerDensity: true };
+  const fixedCalcOnly = { correctFastenerDensity: true };
   const fullFix = {
-    correctBlindStudLength: true,
     correctFastenerDensity: true,
     correctHoleClearance: true,
     useMaterialPressureGroup: true,
   };
 
-  test("non-standard blind stud length is one flange thickness shorter when fixed", () => {
-    const hxLegacy = calculateItem(SAMPLE_BOM[9]);
-    const hxFixed = calculateItem(SAMPLE_BOM[9], fixedCalcOnly);
-    expect(hxLegacy.studLengthMm).toBe(567);
-    expect(hxFixed.studLengthMm).toBe(399);
+  test("non-standard blind cover uses one flange thickness by default", () => {
+    const hx = calculateItem(SAMPLE_BOM[9]);
+    expect(hx.studLengthMm).toBe(399);
+    expect(hx.totalWeightKg).toBe(3353.1);
+    expect(hx.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
 
-    const vLegacy = calculateItem(SAMPLE_BOM[10]);
-    const vFixed = calculateItem(SAMPLE_BOM[10], fixedCalcOnly);
-    expect(vLegacy.studLengthMm).toBe(680);
-    expect(vFixed.studLengthMm).toBe(482);
+    const v = calculateItem(SAMPLE_BOM[10]);
+    expect(v.studLengthMm).toBe(482);
+    expect(v.totalWeightKg).toBe(12581.9);
+    expect(v.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
+
+    // Tubesheet and flange-pair joints still use two flanges in the stack.
+    expect(calculateItem(SAMPLE_BOM[8]).studLengthMm).toBe(591);
   });
 
   test("stainless fasteners use 7930 kg/m3 when density correction is enabled", () => {

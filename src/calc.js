@@ -203,8 +203,7 @@ function fastenerWeightPerJointKg(studQty, studDiaIn, studLengthMm, densityKgM3)
 /**
  * Calculate one joint item (per joint, plus all-joints totals).
  *
- * Default options reproduce the attached workbook. Audit-only options:
- *   correctBlindStudLength  - one flange thickness for non-standard blind joints
+ * Audit options:
  *   correctFastenerDensity  - use actual material density for studs and nuts
  *   correctHoleClearance    - ASME +1/8 in clearance through 2-1/4 in studs
  *   useMaterialPressureGroup - use B16.5 Group 2.2 rating for stainless steel
@@ -314,9 +313,9 @@ export function calculateItem(input, options = {}) {
       coverThkMm = nonStdCoverThicknessMm(boreIdMm, designPressureMPa);
     }
     const nutHeightMm = studDiaIn * MM_PER_IN;
-    const flangeThicknessInStack =
-      jointConfig === "blind" && !options.correctBlindStudLength ? 2 : jointConfig === "pair" ? 2 : 2;
-    const stackFlangesMm = jointConfig === "blind" && options.correctBlindStudLength ? 1 : flangeThicknessInStack;
+    // A blind joint has one flange + one cover. Flange pairs and tubesheet
+    // joints have two flanges in the stack.
+    const stackFlangesMm = jointConfig === "blind" ? 1 : 2;
     studLengthMm = Math.round(
       stackFlangesMm * flangeThkMm +
         coverThkMm +
@@ -359,13 +358,6 @@ export function calculateItem(input, options = {}) {
       severity: "medium",
       message: "Custom non-standard geometry is a preliminary estimate. Confirm with an ASME VIII Appendix 2 / TEMA flange design and the applicable gasket data.",
     });
-    if (jointConfig === "blind" && !options.correctBlindStudLength) {
-      flags.push({
-        code: "blind-stud-length",
-        severity: "high",
-        message: `Workbook stud length ${studLengthMm} mm includes two flange thicknesses for a one-flange blind joint. It is about ${flangeThkMm} mm too long.`,
-      });
-    }
   }
   if (materialKey === "SS" && !options.correctFastenerDensity) {
     flags.push({

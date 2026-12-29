@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   FlangeCalcError,
+  assemblyTorqueForStud,
+  awwaClassPressureMPa,
   calculateBom,
   calculateItem,
   findLookup,
@@ -19,6 +21,7 @@ import {
   WORKBOOK_SINGLE_EXPECTED,
 } from "../src/samples.js";
 import { B1647_REFERENCE } from "./b1647-reference.js";
+import { AWWA_REFERENCE } from "./awwa-reference.js";
 
 const singleInput = { ...DEFAULT_SINGLE_ITEM, jointQty: 1 };
 
@@ -124,11 +127,11 @@ describe("workbook parity: 12-line BOM", () => {
 });
 
 describe("standard lookup database", () => {
-  test("contains 255 rows: 109 B16.5, 132 verified B16.47 and 14 AWWA", () => {
-    expect(STANDARD_DB).toHaveLength(255);
+  test("contains 349 rows: 109 B16.5, 132 verified B16.47 and 108 verified AWWA", () => {
+    expect(STANDARD_DB).toHaveLength(349);
     expect(STANDARD_DB.filter((row) => row.standard === "ASME B16.5")).toHaveLength(109);
     expect(STANDARD_DB.filter((row) => row.standard.startsWith("ASME B16.47"))).toHaveLength(132);
-    expect(STANDARD_DB.filter((row) => row.standard === "AWWA C207")).toHaveLength(14);
+    expect(STANDARD_DB.filter((row) => row.standard === "AWWA C207")).toHaveLength(108);
   });
 
   test("has valid quantities and radial geometry", () => {
@@ -145,7 +148,10 @@ describe("standard lookup database", () => {
     expect(selectStandardName("Standard", 24, "Series A")).toBe("ASME B16.5");
     expect(selectStandardName("Standard", 36, "Series A")).toBe("ASME B16.47 Series A");
     expect(selectStandardName("Standard", 30, "Series B")).toBe("ASME B16.47 Series B");
-    expect(selectStandardName("Standard", 72, "Series A")).toBe("AWWA C207");
+    expect(selectStandardName("Standard", 24, "Series A", "B")).toBe("AWWA C207");
+    expect(selectStandardName("Standard", 60, "Series A", "E")).toBe("AWWA C207");
+    expect(selectStandardName("Standard", 50, "Series A", "F")).toBe("AWWA C207");
+    expect(selectStandardName("Standard", 72, "Series A")).toBeNull();
     expect(selectStandardName("Standard", 25, "Series A")).toBeNull();
     expect(selectStandardName("Non-Standard", 1450, "Series A")).toBe("ASME Sec VIII / TEMA");
   });
@@ -308,12 +314,188 @@ describe("audit corrections", () => {
   });
 });
 
+describe("verified AWWA C207 lookup rows", () => {
+  const awwaRows = STANDARD_DB.filter((row) => row.standard === "AWWA C207");
+
+  test("the database has the 108 reference rows for Classes B, D, E and F", () => {
+    expect(awwaRows).toHaveLength(108);
+    expect(AWWA_REFERENCE).toHaveLength(108);
+    for (const cls of ["B", "D", "E", "F"]) {
+      const expected = cls === "F" ? 24 : 28;
+      expect(awwaRows.filter((row) => row.class === cls)).toHaveLength(expected);
+    }
+  });
+
+  test("every row matches the AWWA C207-18 dimensions and bolting", () => {
+    for (const [cls, nps, stud, hole, qty, od, bcd, thk] of AWWA_REFERENCE) {
+      const row = findLookup("AWWA C207", nps, cls, "Series A");
+      expect(row).not.toBeNull();
+      expect(row).toMatchObject({
+        standard: "AWWA C207",
+        series: "NA",
+        class: cls,
+        nps,
+        studDiaIn: stud,
+        holeDiaMm: hole,
+        qty,
+        odMm: od,
+        bcdMm: bcd,
+        thkMm: thk,
+        rfStudLenMm: null,
+        studLengthDerived: true,
+      });
+    }
+  });
+
+  test("coverage matches the published tables", () => {
+    for (const cls of ["B", "D", "E"]) {
+      expect(findLookup("AWWA C207", 4, cls, "Series A")).not.toBeNull();
+      expect(findLookup("AWWA C207", 60, cls, "Series A")).not.toBeNull();
+      expect(findLookup("AWWA C207", 58, cls, "Series A")).toBeNull();
+    }
+    expect(findLookup("AWWA C207", 4, "F", "Series A")).not.toBeNull();
+    expect(findLookup("AWWA C207", 48, "F", "Series A")).not.toBeNull();
+    for (const nps of [50, 52, 54, 60]) {
+      expect(findLookup("AWWA C207", nps, "F", "Series A")).toBeNull();
+    }
+  });
+
+  test("anchor rows match Tables 2, 3 and 4", () => {
+    expect(findLookup("AWWA C207", 4, "B", "Series A")).toMatchObject({ studDiaIn: 0.625, holeDiaMm: 19.1, qty: 8, odMm: 228.6, bcdMm: 190.5, thkMm: 15.9 });
+    expect(findLookup("AWWA C207", 24, "E", "Series A")).toMatchObject({ studDiaIn: 1.25, holeDiaMm: 34.9, qty: 20, odMm: 812.8, bcdMm: 749.3, thkMm: 66.7 });
+    expect(findLookup("AWWA C207", 48, "F", "Series A")).toMatchObject({ studDiaIn: 2, holeDiaMm: 54, qty: 40, odMm: 1651, bcdMm: 1543.1, thkMm: 114.3 });
+    expect(findLookup("AWWA C207", 60, "E", "Series A")).toMatchObject({ studDiaIn: 1.75, holeDiaMm: 47.6, qty: 52, odMm: 1854.2, bcdMm: 1759, thkMm: 98.4 });
+  });
+});
+
+describe("AWWA C207 calculations", () => {
+  const awwaInput = {
+    designType: "Standard",
+    size: 24,
+    class: "E",
+    facing: "FF",
+    series: "Series A",
+    material: "CS",
+    jointConfig: "pair",
+    jointQty: 1,
+  };
+
+  test("AWWA class pressure ratings follow Classes B, D, E and F", () => {
+    expect(awwaClassPressureMPa("B", 24)).toBe(0.593);
+    expect(awwaClassPressureMPa("D", 12)).toBe(1.207);
+    expect(awwaClassPressureMPa("D", 14)).toBe(1.034);
+    expect(awwaClassPressureMPa("E", 60)).toBe(1.896);
+    expect(awwaClassPressureMPa("F", 48)).toBe(2.068);
+  });
+
+  test("NPS 24 Class E uses AWWA C207 geometry and the FF gasket basis", () => {
+    const result = calculateItem(awwaInput);
+    expect(result.applicableStandard).toBe("AWWA C207");
+    expect(result.designClass).toBe("E");
+    expect(result.isAwwa).toBe(true);
+    expect(result.designPressureMPa).toBe(1.896);
+    expect(result.gasket).toMatchObject({ m: 3, yMPa: 69 });
+    expect(result).toMatchObject({
+      studDiaIn: 1.25,
+      holeDiaMm: 34.9,
+      studQty: 20,
+      flangeOdMm: 812.8,
+      bcdMm: 749.3,
+      flangeThkMm: 66.7,
+      studLengthMm: 215,
+      assemblyTorqueNm: 684,
+      totalWeightKg: 280,
+    });
+    expect(result.boltPitchCheck.ok).toBe(true);
+    expect(result.recommendation).toBe("");
+    expect(result.flags.some((flag) => flag.code === "ss-pressure-group")).toBe(false);
+  });
+
+  test("NPS 48 Class F blind cover derives a shorter one-flange stud", () => {
+    const blind = calculateItem({ ...awwaInput, size: 48, class: "F", jointConfig: "blind" });
+    const pair = calculateItem({ ...awwaInput, size: 48, class: "F", jointConfig: "pair" });
+    expect(blind.designPressureMPa).toBe(2.068);
+    expect(blind).toMatchObject({
+      studDiaIn: 2,
+      holeDiaMm: 54,
+      studQty: 40,
+      flangeOdMm: 1651,
+      bcdMm: 1543.1,
+      flangeThkMm: 114.3,
+      coverThkMm: 86,
+      studLengthMm: 320,
+      assemblyTorqueNm: 2823,
+    });
+    expect(pair.studLengthMm).toBe(349);
+  });
+
+  test("non-FF facing on AWWA C207 raises a check with a recommendation", () => {
+    const result = calculateItem({ ...awwaInput, facing: "RF" });
+    expect(result.applicableStandard).toBe("AWWA C207");
+    expect(result.gasket.m).toBe(3);
+    expect(result.flags.some((flag) => flag.code === "awwa-facing")).toBe(true);
+    expect(result.recommendation).toContain("Select FF facing");
+  });
+});
+
+describe("bolt pitch / wrench clearance and assembly torque", () => {
+  test("sample HX-101 blind cover fails the adjacent nut gap check and gives a recommendation", () => {
+    const result = calculateItem(SAMPLE_BOM[9]);
+    expect(result.boltPitchCheck).toMatchObject({
+      ok: false,
+      pitchMm: 53,
+      adjacentClearanceMm: 2.2,
+      radialWrenchClearanceMm: 17.1,
+    });
+    expect(result.recommendation).toContain("Revise the bolt layout");
+    expect(result.flags.some((flag) => flag.code === "wrench-clearance")).toBe(true);
+    expect(result.assemblyTorqueNm).toBe(684);
+  });
+
+  test("sample standard lines pass the wrench check", () => {
+    for (const index of [0, 4, 5, 11]) {
+      const result = calculateItem(SAMPLE_BOM[index]);
+      expect(result.boltPitchCheck.ok).toBe(true);
+      expect(result.recommendation).toBe("");
+    }
+    expect(calculateItem(SAMPLE_BOM[11]).assemblyTorqueNm).toBe(13036);
+  });
+
+  test("tight standard flange gets standard-flange wrench guidance", () => {
+    const result = calculateItem({
+      designType: "Standard",
+      size: 2,
+      class: 150,
+      facing: "FF",
+      series: "Series A",
+      material: "CS",
+      jointConfig: "pair",
+      jointQty: 1,
+    });
+    expect(result.boltPitchCheck.ok).toBe(false);
+    expect(result.recommendation).toContain("Standard flange has tight wrench clearance");
+  });
+
+  test("assembly torque follows T = K x F x d and follows the material allowable stress", () => {
+    const cs = assemblyTorqueForStud(1.25, 172.4);
+    const ss = assemblyTorqueForStud(1.25, 129.6);
+    expect(cs.nutFactorK).toBe(0.2);
+    expect(cs.tensileStressAreaMm2).toBe(625.2);
+    expect(cs.assemblyTorqueNm).toBe(684);
+    expect(ss.assemblyTorqueNm).toBeLessThan(cs.assemblyTorqueNm);
+    expect(ss.targetPreloadKN).toBeLessThan(cs.targetPreloadKN);
+  });
+});
+
 describe("input validation", () => {
   test.each([
     [{ designType: "Standard", size: 25 }, "No standard table"],
     [{ designType: "Standard", size: 36, class: 1500, series: "Series A" }, "No ASME B16.47"],
     [{ designType: "Standard", size: 50, class: 900, series: "Series B" }, "No ASME B16.47"],
-    [{ designType: "Standard", size: 72, class: 600, series: "Series A" }, "No AWWA C207"],
+    [{ designType: "Standard", size: 72, class: 600, series: "Series A" }, "Standard NPS"],
+    [{ designType: "Standard", size: 50, class: "F", series: "Series A" }, "Class F is tabulated only"],
+    [{ designType: "Standard", size: 58, class: "E", series: "Series A" }, "No AWWA C207"],
+    [{ designType: "Non-Standard", size: 1450, class: "E" }, "AWWA classes"],
     [{ designType: "Non-Standard", size: 100, class: 300 }, "Non-standard ID"],
   ])("rejects unsupported combination %o", (patch, messagePart) => {
     const input = {

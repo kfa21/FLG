@@ -1,5 +1,7 @@
 import {
+  AWWA_CLASSES,
   CLASSES,
+  CLASS_OPTIONS,
   DESIGN_TYPES,
   FACINGS,
   JOINT_CONFIGS,
@@ -11,6 +13,7 @@ import {
   calculateItem,
   findLookup,
   formatNumber,
+  isAwwaClass,
   roundTo,
   selectStandardName,
 } from "./src/calc.js";
@@ -41,7 +44,7 @@ const PAGE_META = {
   database: {
     eyebrow: "Data book",
     title: "Standard Data",
-    subtitle: "255 lookup rows: workbook B16.5/AWWA data and verified ASME B16.47-2025 data.",
+    subtitle: "349 lookup rows: ASME B16.5, verified ASME B16.47-2025 and verified AWWA C207-18 data.",
   },
   audit: {
     eyebrow: "Independent review",
@@ -156,6 +159,16 @@ function materialLabel(value) {
   return MATERIALS[value]?.shortLabel || value;
 }
 
+function classLabel(value) {
+  return isAwwaClass(value) ? `Class ${String(value).toUpperCase()}` : `${value}#`;
+}
+
+function parseClassValue(raw) {
+  const text = String(raw ?? "").trim();
+  if (AWWA_CLASSES.includes(text.toUpperCase())) return text.toUpperCase();
+  return Number(text);
+}
+
 /* ---------- Routing / shell ---------- */
 function getPageFromHash() {
   const hash = window.location.hash.replace("#", "");
@@ -205,10 +218,11 @@ function calculatorHtml() {
   const s = state.single;
   const isStd = s.designType === "Standard";
   const nps = Number(s.size);
-  const useSeries = isStd && nps >= 26 && nps <= 60;
+  const isAwwa = isStd && isAwwaClass(s.class);
+  const useSeries = isStd && !isAwwa && nps >= 26 && nps <= 60;
   const sizeUnit = isStd ? "in NPS" : "mm ID";
   const sizeHint = isStd
-    ? "NPS 0.5–24 uses B16.5; 26–60 uses B16.47; 66–102 uses AWWA C207."
+    ? "ASME B16.5: 0.5–24 in. B16.47: 26–60 in. AWWA C207 Classes B/D/E/F: 4–60 in (Class F through 48 in)."
     : "Vessel / exchanger inside diameter. Preliminary ASME VIII-style estimate.";
   const npsList = [...new Set(STANDARD_DB.map((r) => r.nps))].sort((a, b) => a - b);
   const { result, error } = singleCalculation();
@@ -236,15 +250,15 @@ function calculatorHtml() {
             <div class="field">
               <label for="singleSize">Size <span class="tag">${isStd ? "NPS" : "ID"}</span></label>
               <div class="input-suffix">
-                <input class="control" id="singleSize" name="size" type="number" inputmode="decimal" min="${isStd ? 0.5 : 300}" max="${isStd ? 102 : 4000}" step="${isStd ? 0.25 : 1}" value="${esc(s.size)}" ${isStd ? 'list="singleNpsList"' : ""} />
+                <input class="control" id="singleSize" name="size" type="number" inputmode="decimal" min="${isStd ? 0.5 : 300}" max="${isStd ? 60 : 4000}" step="${isStd ? 0.25 : 1}" value="${esc(s.size)}" ${isStd ? 'list="singleNpsList"' : ""} />
                 <span>${sizeUnit}</span>
               </div>
             </div>
 
             <div class="field">
-              <label for="singleClass">Pressure class <span class="tag"># rating</span></label>
+              <label for="singleClass">Pressure class <span class="tag">ASME # / AWWA B–F</span></label>
               <div class="select-wrap">
-                <select id="singleClass" name="class">${optionsHtml(CLASSES, s.class, (v) => `${v}#`)}</select>
+                <select id="singleClass" name="class">${optionsHtml(CLASS_OPTIONS, s.class, classLabel)}</select>
               </div>
             </div>
 
@@ -256,11 +270,11 @@ function calculatorHtml() {
             </div>
 
             <div class="field">
-              <label for="singleSeries">Series <span class="tag">26–60 in only</span></label>
+              <label for="singleSeries">Series <span class="tag">ASME B16.47 only</span></label>
               <div class="select-wrap">
                 <select id="singleSeries" name="series" ${useSeries ? "" : "disabled"}>${optionsHtml(SERIES, s.series)}</select>
               </div>
-              <span class="field-hint">${useSeries ? "Series A = MSS SP-44; Series B = API 605." : "Used only for standard NPS 26–60."}</span>
+              <span class="field-hint">${useSeries ? "Series A = MSS SP-44; Series B = API 605." : "Used only for ASME B16.47 NPS 26–60."}</span>
             </div>
 
             <div class="field">
@@ -287,7 +301,7 @@ function calculatorHtml() {
           </div>
           <div class="form-note">
             <span>${ICON.info}</span>
-            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 data and a one-flange non-standard blind-cover stack.</span>
+            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
           </div>
         </form>
       </div>
@@ -382,7 +396,9 @@ function resultHtml(r) {
                 <tr><td>Stud diameter</td><td class="val">${trimNum(r.studDiaIn, 3)}</td><td class="unit">in</td></tr>
                 <tr><td>Bolt hole diameter</td><td class="val">${trimNum(r.holeDiaMm, 1)}</td><td class="unit">mm</td></tr>
                 <tr><td>Stud quantity <span class="note">Rounded up to a multiple of 4</span></td><td class="val">${r.studQty}</td><td class="unit">Nos.</td></tr>
-                <tr><td>Required stud length <span class="note">2 heavy hex nuts + gasket + allowance</span></td><td class="val">${r.studLengthMm}</td><td class="unit">mm</td></tr>
+                <tr><td>Required stud length <span class="note">${r.applicableStandard === "AWWA C207" ? "Derived from flange/cover/nut stack" : "2 heavy hex nuts + gasket + allowance"}</span></td><td class="val">${r.studLengthMm}</td><td class="unit">mm</td></tr>
+                <tr><td>Bolt pitch / wrench clearance <span class="note">gap ${trimNum(r.boltPitchCheck.adjacentClearanceMm, 1)} mm · radial ${trimNum(r.boltPitchCheck.radialWrenchClearanceMm, 1)} mm</span></td><td class="val">${r.boltPitchCheck.ok ? "Pass" : "Check"}</td><td class="unit">pitch ${trimNum(r.boltPitchCheck.pitchMm, 1)} mm</td></tr>
+                <tr><td>Assembly torque / stud <span class="note">T = K × F × d; K = ${r.nutFactorK}, F = ${fmt(r.boltAllowableMPa, 1)} MPa × As (${fmt(r.tensileStressAreaMm2, 1)} mm²)</span></td><td class="val">${fmt(r.assemblyTorqueNm, 0)}</td><td class="unit">N·m</td></tr>
 
                 <tr class="subhead"><td colspan="3">Flange geometry</td></tr>
                 <tr><td>Flange outer diameter (OD)</td><td class="val">${trimNum(r.flangeOdMm, 1)}</td><td class="unit">mm</td></tr>
@@ -402,7 +418,7 @@ function resultHtml(r) {
       </section>
 
       ${
-        flags.length
+        flags.length || r.recommendation
           ? `<div class="result-flags" style="padding-top:0">${flags
               .map(
                 (flag) => `
@@ -411,7 +427,11 @@ function resultHtml(r) {
                     <div><strong>${flag.severity === "high" ? "High priority." : flag.severity === "medium" ? "Check." : "Note."}</strong> ${esc(flag.message)}</div>
                   </div>`,
               )
-              .join("")}</div>`
+              .join("")}${
+              r.recommendation
+                ? `<div class="flag-note medium"><span class="flag-dot"></span><div><strong>Recommendation.</strong> ${esc(r.recommendation)}</div></div>`
+                : ""
+            }</div>`
           : ""
       }
     </div>
@@ -423,7 +443,7 @@ function readSingleForm(form) {
   return {
     designType: fd.get("designType") || "Standard",
     size: fd.get("size") === "" || fd.get("size") === null ? "" : Number(fd.get("size")),
-    class: Number(fd.get("class")),
+    class: parseClassValue(fd.get("class")),
     facing: fd.get("facing") || "RF",
     series: fd.get("series") || state.single.series || "Series A",
     material: fd.get("material") || "CS",
@@ -529,6 +549,7 @@ function bomHtml() {
               <th colspan="8" class="group-start">Joint inputs</th>
               <th colspan="3" class="group-start">Selection</th>
               <th colspan="10" class="group-start">Dimensions &amp; bolting</th>
+              <th colspan="3" class="group-start">Bolting checks</th>
               <th colspan="3" class="group-start">Weights</th>
               <th colspan="2" class="group-start">QA / row</th>
             </tr>
@@ -554,6 +575,9 @@ function bomHtml() {
               <th>Flange thk mm</th>
               <th>Cover / TS thk mm</th>
               <th>Stud length mm</th>
+              <th>Bolt pitch / wrench clearance</th>
+              <th>Assembly torque N·m / stud</th>
+              <th>Recommendation</th>
               <th>Fastener wt / joint kg</th>
               <th>Flange + cover wt / joint kg</th>
               <th>Total BOM weight kg</th>
@@ -572,6 +596,7 @@ function bomHtml() {
               <td class="foot-num">${totals.totalStuds.toLocaleString("en-US")}</td>
               <td class="foot-num">${totals.totalNuts.toLocaleString("en-US")}</td>
               <td colspan="5"></td>
+              <td colspan="3"></td>
               <td></td>
               <td></td>
               <td class="foot-weight">${fmt(totals.totalWeightKg, 1)} kg</td>
@@ -583,7 +608,7 @@ function bomHtml() {
 
       <div class="bom-footnote">
         <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header.</span>
-        <span>ASME B16.47 rows use verified 2025 data; non-standard blind covers use one flange thickness.</span>
+        <span>ASME B16.47-2025 and AWWA C207-18 rows are verified. Wrench check assumes a heavy-hex nut width across flats of 1.6 × stud diameter and a 12.7 mm minimum adjacent gap. Assembly torque uses T = K × F × d with K = 0.20 and F = bolt allowable stress × tensile stress area; confirm with the project bolting procedure.</span>
       </div>
     </section>
   `;
@@ -609,7 +634,7 @@ function bomRowHtml(line) {
     </td>
     <td class="input-cell"><input class="cell-input w-size" data-index="${i}" data-field="size" type="number" step="any" value="${esc(line.size)}" aria-label="Size for line ${i + 1}" /></td>
     <td class="input-cell">
-      <select class="cell-select w-class" data-index="${i}" data-field="class" aria-label="Pressure class for line ${i + 1}">${optionsHtml(CLASSES, line.class)}</select>
+      <select class="cell-select w-class" data-index="${i}" data-field="class" aria-label="Pressure class for line ${i + 1}">${optionsHtml(CLASS_OPTIONS, line.class, classLabel)}</select>
     </td>
     <td class="input-cell">
       <select class="cell-select w-facing" data-index="${i}" data-field="facing" aria-label="Facing for line ${i + 1}">${optionsHtml(FACINGS, line.facing)}</select>
@@ -626,9 +651,10 @@ function bomRowHtml(line) {
 
   let outputCells;
   if (!line.ok) {
-    outputCells = `<td class="error-cell" colspan="16">${esc(line.error)}</td>`;
+    outputCells = `<td class="error-cell" colspan="19">${esc(line.error)}</td>`;
   } else {
     const cover = r.coverThkMm > 0 ? trimNum(r.coverThkMm, 1) : "—";
+    const pitch = r.boltPitchCheck;
     outputCells = `
       <td class="calc-cell col-std">${esc(r.applicableStandard)}</td>
       <td class="calc-cell num">${trimNum(r.designPressureMPa, 2)}</td>
@@ -643,6 +669,11 @@ function bomRowHtml(line) {
       <td class="calc-cell num">${trimNum(r.flangeThkMm, 1)}</td>
       <td class="calc-cell num">${cover}</td>
       <td class="calc-cell num">${r.studLengthMm}</td>
+      <td class="calc-cell check-cell ${pitch.ok ? "check-ok" : "check-fail"}" title="Pitch ${trimNum(pitch.pitchMm, 1)} mm; adjacent nut gap ${trimNum(pitch.adjacentClearanceMm, 1)} mm (need ${pitch.minAdjacentClearanceMm}); radial clearance ${trimNum(pitch.radialWrenchClearanceMm, 1)} mm (need ${pitch.minRadialClearanceMm}); hole edge distance ${trimNum(pitch.edgeDistanceMm, 1)} mm.">
+        <strong>${pitch.ok ? "OK" : "CHECK"}</strong><span>pitch ${trimNum(pitch.pitchMm, 1)} · gap ${trimNum(pitch.adjacentClearanceMm, 1)} · rad ${trimNum(pitch.radialWrenchClearanceMm, 1)} mm</span>
+      </td>
+      <td class="calc-cell num" title="T = K × F × d; K = ${r.nutFactorK}; As = ${fmt(r.tensileStressAreaMm2, 1)} mm²; target preload = ${fmt(r.targetPreloadKN, 1)} kN">${fmt(r.assemblyTorqueNm, 0)}</td>
+      <td class="calc-cell rec-cell">${r.recommendation ? esc(r.recommendation) : "—"}</td>
       <td class="calc-cell num strong">${fmt(r.fastenerWeightKg, 2)}</td>
       <td class="calc-cell num">${fmt(r.flangeAndCoverWeightKg, 1)}</td>
       <td class="calc-cell num total">${fmt(r.totalWeightKg, 1)}</td>`;
@@ -701,7 +732,7 @@ function handleBomChange(event) {
   if (!Number.isInteger(index) || !state.bom[index]) return;
   let value = el.value;
   if (field === "jointQty" || field === "size") value = value === "" ? "" : Number(value);
-  else if (field === "class") value = Number(value);
+  else if (field === "class") value = parseClassValue(value);
   state.bom[index][field] = value;
   saveBom();
   renderBomPageMaintainingScroll();
@@ -766,6 +797,8 @@ function openQaDialog(index) {
         <div><span>Joint / qty</span><strong>${esc(jointLabel(line.jointConfig))} · ${line.jointQty}</strong></div>
         <div><span>Weight / joint</span><strong>${fmt(r.jointAssemblyWeightKg, 1)} kg</strong></div>
         <div><span>Line total</span><strong>${fmt(r.totalWeightKg, 1)} kg</strong></div>
+        <div><span>Assembly torque / stud</span><strong>${fmt(r.assemblyTorqueNm, 0)} N·m</strong></div>
+        <div><span>Bolt pitch check</span><strong>${r.boltPitchCheck.ok ? "Pass" : "Check"} · gap ${trimNum(r.boltPitchCheck.adjacentClearanceMm, 1)} mm</strong></div>
       </div>
       ${
         r.flags.length
@@ -780,6 +813,12 @@ function openQaDialog(index) {
               .join("")
           : `<div class="flag-note"><span class="flag-dot" style="background: var(--teal)"></span><div><strong>No QA notes.</strong> This line calculates without workbook-basis flags.</div></div>`
       }
+      ${
+        r.recommendation
+          ? `<div class="flag-note medium"><span class="flag-dot"></span><div><strong>Recommendation.</strong> ${esc(r.recommendation)}</div></div>`
+          : ""
+      }
+      <div class="flag-note info"><span class="flag-dot"></span><div><strong>Torque basis.</strong> T = K × F × d; K = ${r.nutFactorK}; As = ${fmt(r.tensileStressAreaMm2, 1)} mm²; target preload = ${fmt(r.targetPreloadKN, 1)} kN. Use a calibrated torque wrench and confirm K for the actual lubricant.</div></div>
       <p class="toolbar-note">${high} high · ${medium} medium · ${r.flags.length - high - medium} info note(s). See Audit &amp; QA for the full review.</p>
       <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Close</button></div>
     </div>`;
@@ -825,23 +864,35 @@ function exportBomCsv() {
     "Item #", "Tag / Nozzle", "Joint Qty", "Design Type", "Size", "Class", "Facing", "Series", "Material",
     "Joint Configuration", "Applicable Standard", "Design Pressure (MPa)", "Bore / Reference (mm)",
     "Stud Dia (in)", "Hole Dia (mm)", "Stud Qty / Joint", "Total Studs", "Total Nuts", "Flange OD (mm)",
-    "BCD (mm)", "Flange Thk (mm)", "Cover / TS Thk (mm)", "Stud Length (mm)", "Fastener Wt / Joint (kg)",
-    "Flange + Cover Wt / Joint (kg)", "Total BOM Weight (kg)", "QA Notes",
+    "BCD (mm)", "Flange Thk (mm)", "Cover / TS Thk (mm)", "Stud Length (mm)",
+    "Bolt Pitch (mm)", "Adjacent Nut Gap (mm)", "Radial Wrench Clearance (mm)", "Hole Edge Distance (mm)",
+    "Bolt Pitch / Wrench Check", "Assembly Torque (N·m / stud)", "Torque Nut Factor K", "Tensile Stress Area (mm²)",
+    "Target Preload (kN)", "Recommendation",
+    "Fastener Wt / Joint (kg)", "Flange + Cover Wt / Joint (kg)", "Total BOM Weight (kg)", "QA Notes",
   ];
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows = calc.lines.map((line) => {
     const base = [line.index + 1, line.tag, line.jointQty, line.designType, line.size, line.class, line.facing, line.series, MATERIALS[line.material]?.label || line.material, jointLabel(line.jointConfig)];
     if (!line.ok) {
-      return [...base, `ERROR: ${line.error}`, ...Array(16).fill("")];
+      return [...base, `ERROR: ${line.error}`, ...Array(headers.length - base.length - 1).fill("")];
     }
     const r = line.result;
+    const pitch = r.boltPitchCheck;
     return [
       ...base, r.applicableStandard, r.designPressureMPa, r.boreIdMm, r.studDiaIn, r.holeDiaMm, r.studQty,
       r.totalStuds, r.totalNuts, r.flangeOdMm, r.bcdMm, r.flangeThkMm, r.coverThkMm, r.studLengthMm,
-      r.fastenerWeightKg, r.flangeAndCoverWeightKg, r.totalWeightKg, r.flags.map((f) => `${f.severity.toUpperCase()}: ${f.message}`).join(" | "),
+      pitch.pitchMm, pitch.adjacentClearanceMm, pitch.radialWrenchClearanceMm, pitch.edgeDistanceMm,
+      pitch.ok ? "PASS" : "CHECK", r.assemblyTorqueNm, r.nutFactorK, r.tensileStressAreaMm2, r.targetPreloadKN,
+      r.recommendation, r.fastenerWeightKg, r.flangeAndCoverWeightKg, r.totalWeightKg,
+      r.flags.map((f) => `${f.severity.toUpperCase()}: ${f.message}`).join(" | "),
     ];
   });
-  const totals = ["", "GRAND TOTAL", calc.totals.jointQty, "", "", "", "", "", "", "", "", "", "", "", "", "", calc.totals.totalStuds, calc.totals.totalNuts, "", "", "", "", "", "", "", calc.totals.totalWeightKg, ""];
+  const totals = Array(headers.length).fill("");
+  totals[1] = "GRAND TOTAL";
+  totals[headers.indexOf("Joint Qty")] = calc.totals.jointQty;
+  totals[headers.indexOf("Total Studs")] = calc.totals.totalStuds;
+  totals[headers.indexOf("Total Nuts")] = calc.totals.totalNuts;
+  totals[headers.indexOf("Total BOM Weight (kg)")] = calc.totals.totalWeightKg;
   const csv = [headers, ...rows, totals].map((row) => row.map(quote).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -876,17 +927,17 @@ function databaseHtml() {
 
   return `
     <div class="db-summary">
-      <div class="db-card panel"><span class="eyebrow">Lookup rows</span><span class="db-number">${STANDARD_DB.length}</span><div class="db-sub">Workbook B16.5/AWWA + verified B16.47</div></div>
+      <div class="db-card panel"><span class="eyebrow">Lookup rows</span><span class="db-number">${STANDARD_DB.length}</span><div class="db-sub">B16.5 imported + verified B16.47/AWWA</div></div>
       <div class="db-card panel"><span class="eyebrow">ASME B16.5</span><span class="db-number">${b165}</span><div class="db-sub">NPS ½–24 in · Classes 150–2500</div></div>
       <div class="db-card panel"><span class="eyebrow">ASME B16.47 · verified</span><span class="db-number">${b1647}</span><div class="db-sub">Series A/B · ASME B16.47-2025</div></div>
-      <div class="db-card panel"><span class="eyebrow">AWWA C207</span><span class="db-number">${awwa}</span><div class="db-sub">NPS 66–102 in · Classes 150 and 300</div></div>
+      <div class="db-card panel"><span class="eyebrow">AWWA C207 · verified</span><span class="db-number">${awwa}</span><div class="db-sub">NPS 4–60 in · Classes B, D, E, F · Class F 4–48 in</div></div>
     </div>
 
     <div class="alert teal" style="margin-bottom:16px">
       ${ICON.check}
       <div>
-        <strong>ASME B16.47 Series A/B rows are verified to the 2025 edition.</strong>
-        The 126 imported rows were replaced by 132 rows from ASME B16.47-2025 SI tables 32, 33, 35, 36, 38, 39, 41 and 42. General Note (h) supplies Series B Class 600 and 900 dimensions from Series A at NPS 38 and larger. Coverage: Series A Class 150/300/600 NPS 26–60 and Class 900 NPS 26–48; Series B Class 150/300/600 NPS 26–60 and Class 900 NPS 26–48. Confirm against your licensed copy and project specification before fabrication.
+        <strong>ASME B16.47 Series A/B and AWWA C207 rows are verified.</strong>
+        B16.47 uses ASME B16.47-2025 tables 32, 33, 35, 36, 38, 39, 41 and 42 with General Note (h). AWWA uses ANSI/AWWA C207-18 tables 2, 3 and 4: Classes B, D and E cover the tabulated sizes from NPS 4 to 60; Class F is tabulated from NPS 4 to 48. AWWA bolt holes are bolt diameter + 1/8 in; AWWA stud length is derived from the flange/cover/nut stack because the standard does not tabulate it. Confirm against your licensed copy and project specification before fabrication.
       </div>
     </div>
 
@@ -910,7 +961,7 @@ function databaseHtml() {
           <div class="select-wrap">
             <select id="dbClass">
               <option value="ALL"${state.dbFilter.class === "ALL" ? " selected" : ""}>All classes</option>
-              ${CLASSES.map((cls) => `<option value="${cls}"${String(state.dbFilter.class) === String(cls) ? " selected" : ""}>${cls}#</option>`).join("")}
+              ${CLASS_OPTIONS.map((cls) => `<option value="${cls}"${String(state.dbFilter.class) === String(cls) ? " selected" : ""}>${esc(classLabel(cls))}</option>`).join("")}
             </select>
           </div>
         </div>
@@ -921,7 +972,7 @@ function databaseHtml() {
           <thead>
             <tr>
               <th>Standard</th><th>Series</th><th>NPS (in)</th><th>Class</th><th>Stud Ø (in)</th><th>Qty</th>
-              <th>Flange OD (mm)</th><th>BCD (mm)</th><th>Flange thk (mm)</th><th>RF stud len (mm)</th><th>Status</th>
+              <th>Flange OD (mm)</th><th>BCD (mm)</th><th>Flange thk (mm)</th><th>Stud len (mm)</th><th>Status</th>
             </tr>
           </thead>
           <tbody id="dbBody"></tbody>
@@ -954,19 +1005,19 @@ function dbRowsHtml(rows) {
   }
   return rows
     .map((row) => {
-      const verified = row.standard.startsWith("ASME B16.47");
+      const verified = row.standard.startsWith("ASME B16.47") || row.standard === "AWWA C207";
       return `
         <tr class="${verified ? "verified" : ""}">
           <td class="std-name">${esc(row.standard)}</td>
           <td>${esc(row.series === "NA" ? "—" : row.series)}</td>
           <td class="nps-cell">${trimNum(row.nps, 2)}</td>
-          <td>${row.class}</td>
+          <td>${esc(classLabel(row.class))}</td>
           <td>${trimNum(row.studDiaIn, 3)}</td>
           <td>${row.qty}</td>
           <td>${trimNum(row.odMm, 1)}</td>
           <td>${trimNum(row.bcdMm, 1)}</td>
           <td>${trimNum(row.thkMm, 1)}</td>
-          <td>${trimNum(row.rfStudLenMm, 1)}</td>
+          <td>${row.studLengthDerived ? `<span title="Derived from flange/cover/nut stack">By stack</span>` : trimNum(row.rfStudLenMm, 1)}</td>
           <td>${verified ? `<span class="pill teal">Verified</span>` : `<span class="pill gray">Imported</span>`}</td>
         </tr>`;
     })
@@ -1017,6 +1068,19 @@ const FINDINGS = [
   },
   {
     severity: "info",
+    title: "Resolved: AWWA C207 lookup now covers Classes B, D, E and F, NPS 4–60",
+    text: "The 14 imported AWWA rows (NPS 66–102 labelled 150 and 300) were replaced with 108 verified rows from ANSI/AWWA C207-18 Tables 2, 3 and 4. Classes B, D and E cover the tabulated sizes from NPS 4 to 60; Class F is tabulated only from NPS 4 to 48. Bolt holes use the AWWA rule (bolt diameter + 1/8 in). AWWA C207 does not tabulate a stud length, so the app derives it from the flange, cover and nut stack.",
+    evidence: [
+      "108 rows: 28 each for Class B, D and E; 24 for Class F",
+      "NPS 24 Class E: OD 812.8 / BCD 749.3 / thk 66.7 mm; 20 × 1.25 in bolts",
+      "NPS 48 Class F: OD 1651 / BCD 1543.1 / thk 114.3 mm; 40 × 2 in bolts",
+      "Class F has no tabulated rows for NPS 50–60; select Class B, D or E",
+      "AWWA C207-18 Tables 2, 3 and 4 locked by regression tests",
+    ],
+    rec: "Use Class B, D or E for NPS 50–60, confirm the flange ID for NPS 26 and larger, and verify the derived stud length with the selected gasket and nut details before fabrication.",
+  },
+  {
+    severity: "info",
     title: "Resolved: non-standard blind-cover stud length now uses one flange thickness",
     text: "A blind joint stack has one flange, one cover and two nuts. The default rule now uses one flange thickness, the cover thickness, two nut heights and the 18.3 mm allowance. Flange pairs and tubesheet joints keep two flanges. HX-101 Channel Cover and V-201 Top Body Flange now use the shorter stud length.",
     evidence: [
@@ -1026,6 +1090,18 @@ const FINDINGS = [
       "HX-101 Body Girth (Flange + Tubesheet + Flange): 591 mm unchanged",
     ],
     rec: "Keep this stack rule. Recheck stud projection and thread engagement for final custom flange designs.",
+  },
+  {
+    severity: "info",
+    title: "Added: bolt pitch / wrench clearance check and assembly torque",
+    text: "Every BOM line now shows a bolt pitch and wrench clearance check, an estimated assembly torque per stud, and a recommendation when the check needs action. The check uses a heavy-hex nut width across flats of 1.6 × stud diameter, a minimum 12.7 mm (0.5 in) clear gap between adjacent nuts, and 3.2 mm (0.125 in) minimum radial clearance from the nut flat to the flange OD. Torque uses T = K × F × d with K = 0.20 and preload F = bolt allowable stress × tensile stress area (UNC coarse thread).",
+    evidence: [
+      "Pitch = π × BCD / bolt quantity; adjacent gap = pitch − 1.6d",
+      "Sample HX-101: pitch 53.0 mm, adjacent gap 2.2 mm → CHECK and layout recommendation",
+      "1-1/4 in B7 stud: As ≈ 625 mm², preload ≈ 108 kN, torque ≈ 684 N·m",
+      "Sample V-202 3-1/4 in B7 stud: assembly torque ≈ 13,036 N·m",
+    ],
+    rec: "Use the check for layout screening. Confirm actual nut dimensions, wrench or tensioner clearance, lubricant friction factor K and the approved tightening procedure before issue.",
   },
   {
     severity: "high",
@@ -1083,8 +1159,8 @@ const FINDINGS = [
     evidence: [
       "Only discrete B16.5 sizes; no NPS 7, 9, 11, 22, 25",
       "B16.47: Classes 150/300/600 NPS 26–60; Class 900 ends at NPS 48; no CL1500/2500",
-      "AWWA: NPS 66–102 in 6 in steps, Classes 150 and 300 only",
-      "B16.5 Class 2500 ends at NPS 12",
+      "AWWA C207: Classes B/D/E tabulated NPS 4–60; Class F only NPS 4–48",
+      "AWWA C207 table has no NPS 56 or 58 row; B16.5 Class 2500 ends at NPS 12",
     ],
     rec: "Drive size and class dropdowns from the available data, show supported ranges per standard, and add an explicit “outside data book” state instead of a generic lookup failure.",
   },
@@ -1143,6 +1219,7 @@ function auditHtml() {
   const d2 = roundTo(c2 - b, 1);
   const d3 = roundTo(c3 - b, 1);
   const b1647Count = STANDARD_DB.filter((r) => r.standard.includes("B16.47")).length;
+  const awwaCount = STANDARD_DB.filter((r) => r.standard === "AWWA C207").length;
   const parityIssues = (() => {
     let issues = 0;
     const single = calculateItem({ ...DEFAULT_SINGLE_ITEM, jointQty: 1 });
@@ -1195,9 +1272,11 @@ function auditHtml() {
     { cls: "", svg: STAT_ICON.check, text: `${b1647Count} ASME B16.47 rows match ASME B16.47-2025 tables 32–42 and General Note (h); all 132 are locked by reference regression tests.` },
     { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
     { cls: "warn", svg: STAT_ICON.warn, text: "SS316 rows use Group 1.1 pressure ratings and carbon-steel fastener density." },
-    { cls: "warn", svg: STAT_ICON.warn, text: "Bolt-hole clearance uses +3/16 in above 1 in for workbook-basis rows; B16.47 rows now use tabulated hole diameters." },
+    { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
+    { cls: "warn", svg: STAT_ICON.warn, text: "Bolt-hole clearance uses +3/16 in above 1 in for workbook-basis rows; B16.47 and AWWA rows use their tabulated or standard +1/8 in hole diameters." },
+    { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Standard bore is NPS × 25.4 mm (pipe OD), and weights are simplified solid-body estimates." },
-    { cls: "", svg: STAT_ICON.check, text: "All 255 lookup rows have bolt quantities in multiples of 4; BCD < OD and bolt holes fit inside the flange edge." },
+    { cls: "", svg: STAT_ICON.check, text: `All ${STANDARD_DB.length} lookup rows have bolt quantities in multiples of 4; BCD < OD and bolt holes fit inside the flange edge.` },
   ];
 
   return `
@@ -1248,7 +1327,7 @@ function auditHtml() {
       <h3>Suggested improvements</h3>
       <p>Actions that remove the most risk for the next revision.</p>
       <div class="improve-grid">
-        <div class="improve-item"><span class="num">01</span><h4>Keep data provenance</h4><p>Record the ASME B16.47-2025 source, verification date and a review signature for each lookup group. Recheck against the licensed copy at each revision.</p></div>
+        <div class="improve-item"><span class="num">01</span><h4>Keep data provenance</h4><p>Record the ASME B16.47-2025 and ANSI/AWWA C207-18 sources, verification date and a review signature for each lookup group. Recheck against the licensed copies at each revision.</p></div>
         <div class="improve-item"><span class="num">02</span><h4>Add material group and temperature</h4><p>Select the B16.5 rating table from flange material and design temperature instead of one fixed Group 1.1 row at 38 °C.</p></div>
         <div class="improve-item"><span class="num">03</span><h4>Separate estimate from code design</h4><p>Rename non-standard results “screening estimate”. Issue final custom flanges only after an ASME VIII Appendix 2 / TEMA check.</p></div>
         <div class="improve-item"><span class="num">04</span><h4>Add pipe schedule / actual bore</h4><p>Use the real bore for flange weight and bore checks. Keep NPS × 25.4 only as the standard reference diameter.</p></div>

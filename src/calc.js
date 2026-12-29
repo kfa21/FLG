@@ -1,6 +1,8 @@
 import { STANDARD_DB } from "./data.js";
 
 export const CLASSES = [150, 300, 600, 900, 1500, 2500];
+export const AWWA_CLASSES = ["B", "D", "E", "F"];
+export const CLASS_OPTIONS = [...CLASSES, ...AWWA_CLASSES];
 export const FACINGS = ["RF", "RTJ", "FF"];
 export const SERIES = ["Series A", "Series B"];
 export const DESIGN_TYPES = ["Standard", "Non-Standard"];
@@ -36,6 +38,15 @@ export const PRESSURE_RATINGS_MPA = {
   "2.2": { 150: 1.9, 300: 4.96, 600: 9.93, 900: 14.89, 1500: 24.82, 2500: 41.37 },
 };
 
+// AWWA C207 working-pressure limits at water-service temperature.
+// Class D is 175 psi through NPS 12 and 150 psi above NPS 12.
+export const AWWA_PRESSURE_RATINGS = {
+  B: { psi: 86, mpa: 0.593 },
+  D: { psi: 150, mpa: 1.034, psiThrough12: 175, mpaThrough12: 1.207 },
+  E: { psi: 275, mpa: 1.896 },
+  F: { psi: 300, mpa: 2.068 },
+};
+
 // Gasket factors used by the workbook note: RTJ ring vs spiral-wound RF/FF.
 export const GASKET_FACTORS = {
   RTJ: { m: 5.5, yMPa: 179.3, label: "RTJ ring" },
@@ -59,6 +70,20 @@ const STD_COVER = { allowStressMPa: 155, allowanceMm: 8.5, minThicknessMm: 25 };
 const NUT_VOLUME_FACTOR_IN3 = 1.55; // estimated heavy-hex nut volume = 1.55 d^3
 const MM_PER_IN = 25.4;
 const DENSITY_LEGACY_BOLTING = 7850;
+
+// Screening checks for bolting access and assembly torque. These are explicit
+// assumptions; final tightening must follow the project bolting procedure.
+const NUT_ACROSS_FLATS_FACTOR = 1.6; // heavy-hex nut width across flats ≈ 1.6 × stud diameter
+const MIN_ADJACENT_WRENCH_GAP_MM = 12.7; // 0.5 in clear gap between adjacent nut flats
+const MIN_RADIAL_WRENCH_CLEARANCE_MM = 3.2; // 0.125 in from nut flat to flange OD
+const TORQUE_NUT_FACTOR_K = 0.2; // as-received / lightly lubricated screening value
+
+// Coarse-thread (UNC) threads per inch for the stud sizes in this data book.
+const UNC_TPI = {
+  0.5: 13, 0.625: 11, 0.75: 10, 0.875: 9, 1: 8, 1.125: 7, 1.25: 7,
+  1.375: 6, 1.5: 6, 1.625: 5, 1.75: 5, 1.875: 5, 2: 4.5, 2.25: 4.5,
+  2.5: 4, 2.75: 4, 3: 4, 3.25: 4, 3.5: 4, 3.75: 4, 4: 4,
+};
 // pi to 4 decimals; reproduces the workbook weights and is accurate to 0.002%.
 const PI = 3.1416;
 
@@ -87,29 +112,53 @@ export function formatNumber(value, digits = 1) {
   });
 }
 
-export function classPressureMPa(designClass, material = "CS", options = {}) {
+export function isAwwaClass(designClass) {
+  return AWWA_CLASSES.includes(String(designClass).trim().toUpperCase());
+}
+
+export function normalizeClass(value) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (AWWA_CLASSES.includes(text)) return text;
+  const num = Number(value);
+  return Number.isFinite(num) && text !== "" ? num : value;
+}
+
+export function awwaClassPressureMPa(designClass, nps) {
+  const cls = String(designClass).trim().toUpperCase();
+  if (cls === "B") return AWWA_PRESSURE_RATINGS.B.mpa;
+  if (cls === "D") return Number(nps) > 12 ? AWWA_PRESSURE_RATINGS.D.mpa : AWWA_PRESSURE_RATINGS.D.mpaThrough12;
+  if (cls === "E") return AWWA_PRESSURE_RATINGS.E.mpa;
+  if (cls === "F") return AWWA_PRESSURE_RATINGS.F.mpa;
+  return null;
+}
+
+export function classPressureMPa(designClass, material = "CS", options = {}, size = null) {
+  const cls = normalizeClass(designClass);
+  if (isAwwaClass(cls)) return awwaClassPressureMPa(cls, size);
   const key = options.useMaterialPressureGroup && material === "SS" ? "2.2" : "1.1";
-  return PRESSURE_RATINGS_MPA[key][designClass];
+  return PRESSURE_RATINGS_MPA[key][cls];
 }
 
 /**
  * Pick the standard for a standard-design item.
+ * AWWA classes B/D/E/F select AWWA C207; numeric ASME classes use the size band.
  * Returns null when the size is in a gap between published tables.
  */
-export function selectStandardName(designType, size, series) {
+export function selectStandardName(designType, size, series, designClass) {
   if (designType === "Non-Standard") return "ASME Sec VIII / TEMA";
   const nps = Number(size);
   if (!Number.isFinite(nps)) return null;
+  if (isAwwaClass(designClass)) return nps >= 4 && nps <= 60 ? "AWWA C207" : null;
   if (nps >= 0.5 && nps <= 24) return "ASME B16.5";
   if (nps >= 26 && nps <= 60) return `ASME B16.47 Series ${series === "Series B" ? "B" : "A"}`;
-  if (nps >= 66 && nps <= 102) return "AWWA C207";
   return null;
 }
 
 export function findLookup(standard, nps, designClass, series) {
+  const cls = normalizeClass(designClass);
   return (
     STANDARD_DB.find((row) => {
-      if (row.standard !== standard || row.nps !== nps || row.class !== designClass) return false;
+      if (row.standard !== standard || row.nps !== nps || normalizeClass(row.class) !== cls) return false;
       if (standard.startsWith("ASME B16.47")) {
         return row.series === (series === "Series B" ? "Series B" : "Series A");
       }
@@ -119,13 +168,14 @@ export function findLookup(standard, nps, designClass, series) {
 }
 
 export function availableClassesForStandard(standard, series = "Series A") {
+  const order = CLASS_OPTIONS;
   return [
     ...new Set(
       STANDARD_DB.filter(
         (r) => r.standard === standard && (!standard.startsWith("ASME B16.47") || r.series === series),
-      ).map((r) => r.class),
+      ).map((r) => normalizeClass(r.class)),
     ),
-  ].sort((a, b) => a - b);
+  ].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
 export function availableSizesForStandard(standard, series = "Series A") {
@@ -208,19 +258,91 @@ function fastenerWeightPerJointKg(studQty, studDiaIn, studLengthMm, densityKgM3)
  *   correctHoleClearance    - ASME +1/8 in clearance through 2-1/4 in studs
  *   useMaterialPressureGroup - use B16.5 Group 2.2 rating for stainless steel
  */
+export function tensileStressAreaMm2(studDiaIn) {
+  const tpi = UNC_TPI[studDiaIn] || 8;
+  const areaIn2 = 0.7854 * (studDiaIn - 0.9743 / tpi) ** 2;
+  return roundTo(areaIn2 * 645.16, 1);
+}
+
+/**
+ * Check bolt pitch and wrench clearance with explicit screening rules:
+ * - adjacent heavy-hex nuts need a clear gap of at least 12.7 mm (0.5 in);
+ * - the nut flat needs at least 3.2 mm (0.125 in) radial clearance to the OD;
+ * - the bolt hole must stay inside the flange edge.
+ */
+export function boltPitchWrenchCheck({ bcdMm, flangeOdMm, holeDiaMm, studDiaIn, studQty, isStandard = false }) {
+  const pitchMm = (Math.PI * bcdMm) / studQty;
+  const nutAcrossFlatsMm = NUT_ACROSS_FLATS_FACTOR * studDiaIn * MM_PER_IN;
+  const adjacentClearanceMm = pitchMm - nutAcrossFlatsMm;
+  const radialWrenchClearanceMm = (flangeOdMm - bcdMm) / 2 - nutAcrossFlatsMm / 2;
+  const edgeDistanceMm = (flangeOdMm - bcdMm) / 2 - holeDiaMm / 2;
+  const actions = [];
+  if (adjacentClearanceMm < MIN_ADJACENT_WRENCH_GAP_MM) {
+    actions.push(
+      `increase the bolt circle or reduce the bolt count/stud size so the gap between adjacent nut flats is at least ${MIN_ADJACENT_WRENCH_GAP_MM} mm`,
+    );
+  }
+  if (radialWrenchClearanceMm < MIN_RADIAL_WRENCH_CLEARANCE_MM) {
+    actions.push(
+      `increase the flange OD or reduce the stud size so the nut flat has at least ${MIN_RADIAL_WRENCH_CLEARANCE_MM} mm radial clearance`,
+    );
+  }
+  if (edgeDistanceMm < 0) {
+    actions.push("increase the flange OD or move the bolt circle inward so the bolt hole stays inside the flange edge");
+  }
+  const ok = actions.length === 0;
+  const recommendation = ok
+    ? ""
+    : isStandard
+      ? `Standard flange has tight wrench clearance. Use a low-profile box or offset wrench, or a socket, and confirm tool access before issue. If a custom flange revision is possible, ${actions.join("; ")}.`
+      : `Revise the bolt layout: ${actions.join("; ")}. If the layout cannot change, use a hydraulic tensioner or low-profile tool and confirm the tightening method.`;
+  return {
+    ok,
+    pitchMm: roundTo(pitchMm, 1),
+    nutAcrossFlatsMm: roundTo(nutAcrossFlatsMm, 1),
+    adjacentClearanceMm: roundTo(adjacentClearanceMm, 1),
+    radialWrenchClearanceMm: roundTo(radialWrenchClearanceMm, 1),
+    edgeDistanceMm: roundTo(edgeDistanceMm, 1),
+    minAdjacentClearanceMm: MIN_ADJACENT_WRENCH_GAP_MM,
+    minRadialClearanceMm: MIN_RADIAL_WRENCH_CLEARANCE_MM,
+    message: ok
+      ? "Bolt pitch and wrench clearance pass the screening rule."
+      : `Bolt pitch ${roundTo(pitchMm, 1)} mm leaves ${roundTo(adjacentClearanceMm, 1)} mm between adjacent nut flats (need ${MIN_ADJACENT_WRENCH_GAP_MM} mm) and ${roundTo(radialWrenchClearanceMm, 1)} mm radial wrench clearance (need ${MIN_RADIAL_WRENCH_CLEARANCE_MM} mm).`,
+    warning: !ok,
+    recommendation,
+  };
+}
+
+/** Assembly torque per stud from T = K * F * d, with F = allowable bolt stress * tensile area. */
+export function assemblyTorqueForStud(studDiaIn, boltAllowableMPa) {
+  const tensileAreaMm2 = tensileStressAreaMm2(studDiaIn);
+  const preloadN = boltAllowableMPa * tensileAreaMm2;
+  const torqueNm = roundTo(TORQUE_NUT_FACTOR_K * preloadN * ((studDiaIn * MM_PER_IN) / 1000), 0);
+  return {
+    nutFactorK: TORQUE_NUT_FACTOR_K,
+    tensileStressAreaMm2: tensileAreaMm2,
+    targetPreloadKN: roundTo(preloadN / 1000, 1),
+    assemblyTorqueNm: torqueNm,
+  };
+}
+
 export function calculateItem(input, options = {}) {
   const designType = input.designType;
   const size = Number(input.size);
-  const designClass = Number(input.class);
+  const designClass = normalizeClass(input.class);
   const facing = input.facing;
   const series = input.series;
   const materialKey = input.material;
   const jointConfig = input.jointConfig;
   const jointQty = Number(input.jointQty ?? 1);
+  const awwaClass = isAwwaClass(designClass);
 
   if (!DESIGN_TYPES.includes(designType)) throw new FlangeCalcError("Select a valid design type.");
   if (!Number.isFinite(size)) throw new FlangeCalcError("Enter a flange size.");
-  if (!CLASSES.includes(designClass)) throw new FlangeCalcError("Select a valid pressure class.");
+  if (!CLASS_OPTIONS.includes(designClass)) throw new FlangeCalcError("Select a valid pressure class.");
+  if (awwaClass && designType === "Non-Standard") {
+    throw new FlangeCalcError("AWWA classes B, D, E and F apply only to Standard AWWA C207 flanges. Select a numeric ASME class for Non-Standard items.");
+  }
   if (!FACINGS.includes(facing)) throw new FlangeCalcError("Select RF, RTJ or FF facing.");
   if (!MATERIALS[materialKey]) throw new FlangeCalcError("Select a valid material pair.");
   if (!JOINT_CONFIGS.includes(jointConfig)) throw new FlangeCalcError("Select a valid joint configuration.");
@@ -228,17 +350,24 @@ export function calculateItem(input, options = {}) {
 
   if (designType === "Non-Standard") {
     if (size < 300 || size > 4000) throw new FlangeCalcError("Non-standard ID must be between 300 and 4000 mm.");
-  } else if (size < 0.5 || size > 102) {
-    throw new FlangeCalcError("Standard NPS must be between 0.5 and 102 in.");
+  } else if (size < 0.5 || size > 60) {
+    throw new FlangeCalcError("Standard NPS must be between 0.5 and 60 in for the current lookup data.");
   }
-  if (designType === "Standard" && !["Series A", "Series B"].includes(series)) {
+  if (designType === "Standard" && !awwaClass && !["Series A", "Series B"].includes(series)) {
     throw new FlangeCalcError("Select Series A or Series B.");
   }
 
   const material = MATERIALS[materialKey];
-  const pressureGroup = options.useMaterialPressureGroup && materialKey === "SS" ? "2.2" : "1.1";
-  const designPressureMPa = PRESSURE_RATINGS_MPA[pressureGroup][designClass];
-  const gasket = GASKET_FACTORS[facing];
+  const isAwwa = designType === "Standard" && awwaClass;
+  const pressureGroup = isAwwa
+    ? `AWWA ${designClass}`
+    : options.useMaterialPressureGroup && materialKey === "SS"
+      ? "2.2"
+      : "1.1";
+  const designPressureMPa = isAwwa
+    ? awwaClassPressureMPa(designClass, size)
+    : PRESSURE_RATINGS_MPA[pressureGroup][designClass];
+  const gasket = isAwwa ? GASKET_FACTORS.FF : GASKET_FACTORS[facing];
   const density = material.densityKgM3;
   const boltAllowableMPa = material.boltAllowableMPa;
 
@@ -255,21 +384,30 @@ export function calculateItem(input, options = {}) {
   let lookupRow = null;
 
   if (designType === "Standard") {
-    applicableStandard = selectStandardName(designType, size, series);
+    applicableStandard = selectStandardName(designType, size, series, designClass);
     if (!applicableStandard) {
       throw new FlangeCalcError(
-        "No standard table for this NPS. Supported: B16.5 discrete sizes through 24 in, B16.47 in even sizes 26-60 in (Series A/B by class), AWWA C207 in 6 in steps from 66 to 102 in.",
+        "No standard table for this NPS/class. Supported: ASME B16.5 discrete sizes 0.5–24 in (Classes 150–2500); ASME B16.47 even sizes 26–60 in (Series A/B by class); AWWA C207 sizes 4–60 in, Classes B, D, E and F (Class F through NPS 48).",
       );
     }
-    if (!applicableStandard.startsWith("ASME B16.47") && designType === "Standard" && series === null) {
+    if (applicableStandard === "AWWA C207" && designClass === "F" && size > 48) {
+      throw new FlangeCalcError("AWWA C207 Class F is tabulated only for NPS 4–48 in. Select Class B, D or E for NPS 50–60 in.");
+    }
+    if (
+      !applicableStandard.startsWith("ASME B16.47") &&
+      applicableStandard !== "AWWA C207" &&
+      designType === "Standard" &&
+      series === null
+    ) {
       throw new FlangeCalcError("Select Series A or Series B.");
     }
     lookupRow = findLookup(applicableStandard, size, designClass, series);
     if (!lookupRow) {
       const classes = availableClassesForStandard(applicableStandard, series);
       const sizes = availableSizesForStandard(applicableStandard, series);
+      const seriesPart = applicableStandard.startsWith("ASME B16.47") ? `${series || ""} ` : "";
       throw new FlangeCalcError(
-        `No ${applicableStandard} ${series || ""} entry for NPS ${size}, Class ${designClass}. Available classes: ${classes.join(", ") || "none"}. ${
+        `No ${applicableStandard} ${seriesPart}entry for NPS ${size}, Class ${designClass}. Available classes: ${classes.join(", ") || "none"}. ${
           sizes.length ? `Available sizes: ${sizes.join(", ")}.` : ""
         }`.replace(/\s+/g, " "),
       );
@@ -288,8 +426,18 @@ export function calculateItem(input, options = {}) {
         : jointConfig === "tubesheet"
           ? roundTo(flangeThkMm + 5, 0)
           : standardCoverThicknessMm(boreIdMm, designPressureMPa);
-    studLengthMm = lookupRow.rfStudLenMm + (facing === "RTJ" ? 15 : 0);
-    // Verified ASME B16.47 rows store the tabulated bolt-hole diameter.
+    if (lookupRow.studLengthDerived) {
+      // AWWA C207 does not tabulate a stud length. Use the same stack rule as
+      // a non-standard flange: one flange for a blind cover, two otherwise.
+      const nutHeightMm = studDiaIn * MM_PER_IN;
+      const stackFlangesMm = jointConfig === "blind" ? 1 : 2;
+      studLengthMm = Math.round(
+        stackFlangesMm * flangeThkMm + coverThkMm + 2 * nutHeightMm + NONSTD.studLengthAllowanceMm,
+      );
+    } else {
+      studLengthMm = lookupRow.rfStudLenMm + (facing === "RTJ" ? 15 : 0);
+    }
+    // Verified rows store the bolt-hole diameter (B16.47 and AWWA C207).
     // Other standards keep the workbook's computed clearance rule.
     holeDiaMm = lookupRow.holeDiaMm ?? boltHoleDiameterMm(studDiaIn, options);
   } else {
@@ -366,7 +514,7 @@ export function calculateItem(input, options = {}) {
       message: "Fastener weight uses 7850 kg/m³ (carbon steel) even though flange density is 7930 kg/m³ (SS316).",
     });
   }
-  if (materialKey === "SS" && !options.useMaterialPressureGroup) {
+  if (materialKey === "SS" && !options.useMaterialPressureGroup && !isAwwa) {
     flags.push({
       code: "ss-pressure-group",
       severity: "high",
@@ -381,9 +529,39 @@ export function calculateItem(input, options = {}) {
     });
   }
 
+  const boltPitchCheck = boltPitchWrenchCheck({
+    bcdMm,
+    flangeOdMm,
+    holeDiaMm,
+    studDiaIn,
+    studQty,
+    isStandard: designType === "Standard",
+  });
+  const torque = assemblyTorqueForStud(studDiaIn, boltAllowableMPa);
+  const recommendations = [];
+  if (!boltPitchCheck.ok) {
+    recommendations.push(boltPitchCheck.recommendation);
+    flags.push({
+      code: "wrench-clearance",
+      severity: "medium",
+      message: boltPitchCheck.message,
+    });
+  }
+  if (isAwwa && facing !== "FF") {
+    const rec = "Select FF facing for AWWA C207 flanges, or confirm an approved special facing and gasket.";
+    recommendations.push(rec);
+    flags.push({
+      code: "awwa-facing",
+      severity: "medium",
+      message: `AWWA C207 steel-ring flanges have flat faces (FF). The calculation uses FF gasket factors. ${rec}`,
+    });
+  }
+
   return {
     designType,
+    designClass,
     applicableStandard,
+    isAwwa,
     designPressureMPa,
     pressureGroup,
     material,
@@ -410,6 +588,12 @@ export function calculateItem(input, options = {}) {
     totalStuds,
     totalNuts,
     totalWeightKg,
+    boltPitchCheck,
+    nutFactorK: torque.nutFactorK,
+    tensileStressAreaMm2: torque.tensileStressAreaMm2,
+    targetPreloadKN: torque.targetPreloadKN,
+    assemblyTorqueNm: torque.assemblyTorqueNm,
+    recommendation: recommendations.join(" "),
     lookupRow,
     flags,
   };

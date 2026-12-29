@@ -8,12 +8,13 @@ The attached workbook was supplied as extracted sheet values. The original VBA/J
 
 1. independent reconstruction of each calculated column from the input rows;
 2. comparison of recalculated values with the printed workbook values;
-3. internal checks on all 255 lookup rows;
+3. internal checks on all 349 lookup rows;
 4. verification of all 132 ASME B16.47 Series A/B rows against ASME B16.47-2025 SI tables 32, 33, 35, 36, 38, 39, 41 and 42, cross-checked against the U.S. customary tables;
-5. spot checks of the remaining ASME B16.5/AWWA lookup data and pressure ratings;
-6. direct checks of the non-standard stack-up and material logic.
+5. verification of all 108 AWWA C207 rows against ANSI/AWWA C207-18 Tables 2, 3 and 4, cross-checked against the U.S. customary dimensions;
+6. spot checks of the remaining ASME B16.5 lookup data and pressure ratings;
+7. direct checks of the non-standard stack-up, material logic, bolt pitch/wrench clearance and assembly torque.
 
-All 255 lookup rows, 12 BOM lines and the single-item example were checked. The ASME B16.47 rows were verified row by row from a public copy of ASME B16.47-2025. The B16.5 and AWWA rows remain workbook imports checked by geometry rules and spot checks, not by a full licensed-data review.
+All 349 lookup rows, 12 BOM lines and the single-item example were checked. The ASME B16.47 rows were verified row by row from a public copy of ASME B16.47-2025, and the AWWA C207 rows from a public copy of ANSI/AWWA C207-18. The B16.5 rows remain workbook imports checked by geometry rules and spot checks, not by a full licensed-data review.
 
 ## 2. Arithmetic parity
 
@@ -67,7 +68,26 @@ Net effect of the B16.47 replacement alone: **+3,006.4 kg**, studs 564 → 556, 
 
 Reference: ASME B16.47-2025 public PDF copy, <https://semetalgroup.com/wp-content/uploads/ASME-B16.47-2025.pdf>. Confirm against the project's licensed copy before fabrication.
 
-## 4. Resolved: non-standard blind-cover stud length
+## 4. Verified AWWA C207 replacement
+
+The workbook's 14 AWWA C207 rows (NPS 66–102 labelled Classes 150 and 300) were removed. They did not use the AWWA class names B, D, E and F, and they did not cover NPS 4–60. The table now holds 108 verified rows from ANSI/AWWA C207-18:
+
+| Class | Working-pressure limit at water service temperature | Tabulated sizes | Rows | Source |
+| --- | ---: | --- | ---: | --- |
+| B | 86 psi / 0.593 MPa | NPS 4–60 | 28 | Table 2 |
+| D | 175 psi / 1.207 MPa through NPS 12; 150 psi / 1.034 MPa above NPS 12 | NPS 4–60 | 28 | Table 2 |
+| E | 275 psi / 1.896 MPa | NPS 4–60 | 28 | Table 3 |
+| F | 300 psi / 2.068 MPa | NPS 4–48 | 24 | Table 4 |
+
+The tables use the listed sizes only: 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54 and 60. There is no tabulated NPS 56 or 58 row. Class F stops at NPS 48.
+
+Every row stores OD, bolt circle, flange thickness, bolt quantity, bolt diameter and bolt-hole diameter. AWWA C207 Sec. 4.2.3 drills bolt holes 1/8 in larger than the nominal bolt diameter. AWWA C207 does not tabulate a stud length; the app derives it from the stack using the same rule as a non-standard flange (one flange for a blind cover, two for a pair or tubesheet, plus cover, two nut heights and 18.3 mm allowance). AWWA C207 steel-ring flanges are flat face (FF); a non-FF selection raises a check and recommendation, and the calculation uses FF gasket factors.
+
+Anchors: NPS 4 Class B is OD 228.6 / BCD 190.5 / thk 15.9 mm with 8 × 0.625 in bolts; NPS 24 Class E is OD 812.8 / BCD 749.3 / thk 66.7 mm with 20 × 1.25 in bolts; NPS 48 Class F is OD 1651 / BCD 1543.1 / thk 114.3 mm with 40 × 2 in bolts. A reference fixture in `tests/awwa-reference.js` locks all 108 rows.
+
+Reference: ANSI/AWWA C207-18 public PDF copy, <https://ssmalloys.com/wp-content/uploads/2024/07/AWWA-C207-2018.pdf>. Confirm against the project's licensed current edition and specification before fabrication.
+
+## 5. Resolved: non-standard blind-cover stud length
 
 The old non-standard rule used **two flange thicknesses** for a blind joint. A blind joint stack has **one flange + one cover + two nuts**, so the default now uses:
 
@@ -84,7 +104,30 @@ The sample BOM falls by **279.4 kg** from this fix alone. The old `blind-stud-le
 
 **Recommendation:** keep this stack rule. Recheck stud projection and thread engagement for final custom flange designs.
 
-## 5. Remaining findings
+## 6. Bolt pitch / wrench clearance and assembly torque
+
+Each BOM line now shows two screening checks and a recommendation when action is needed.
+
+- Bolt pitch = `π × BCD / bolt quantity`.
+- Heavy-hex nut width across flats = `1.6 × stud diameter` (screening approximation).
+- Adjacent nut gap = `pitch − nut width across flats`. The check requires at least 12.7 mm (0.5 in) clear gap for wrench access.
+- Radial wrench clearance = `(OD − BCD) / 2 − nut width across flats / 2`. The check requires at least 3.2 mm (0.125 in).
+- Hole edge distance = `(OD − BCD) / 2 − hole diameter / 2`; the hole must stay inside the flange edge.
+- Assembly torque per stud = `T = K × F × d`, with `K = 0.20` (as-received / lightly lubricated screening value), `F = allowable bolt stress × tensile stress area`, and `d = nominal stud diameter`. The tensile stress area uses the UNC coarse-thread formula `As = 0.7854 × (d − 0.9743 / n)²`.
+
+| Example | Result |
+| --- | --- |
+| Sample HX-101 (1.25 in studs, 92 bolts) | Pitch 53.0 mm; adjacent gap 2.2 mm → CHECK and layout recommendation |
+| Sample V-202 (3.25 in studs, 32 bolts) | Pitch 171.4 mm; adjacent gap 39.4 mm → Pass; torque 13,036 N·m |
+| Sample N1 (1.125 in B7 studs) | Pitch 88.5 mm; adjacent gap 42.8 mm → Pass; torque 485 N·m |
+| NPS 2 Class 150 (0.625 in studs) | Radial clearance 2.9 mm → CHECK with standard-flange low-profile tool recommendation |
+| AWWA NPS 22 Classes B/D/E (1.25 in bolts) | Radial clearance 3.1 mm → CHECK with standard-flange low-profile tool recommendation |
+
+For 1-1/4 in B7 studs, `As = 625.2 mm²`, target preload is about 107.8 kN and assembly torque is about 684 N·m. For SS316/B8M studs, the lower allowable stress (129.6 MPa) gives lower torque.
+
+**Recommendation:** the check is for layout screening. Confirm actual nut dimensions, tool clearance, gasket and stud projection, lubricant friction factor `K`, and the approved bolting procedure before issue. When clearance fails, increase the bolt circle or reduce the bolt count/stud size, or use a hydraulic tensioner or low-profile tool.
+
+## 7. Remaining findings
 
 ### F-01 — HIGH — SS316 uses the carbon-steel pressure rating group
 
@@ -138,7 +181,7 @@ The guide allows standard NPS 0.5–102 and all six classes, but the table cover
 
 - ASME B16.5: listed discrete NPS up to 24; Class 2500 ends at NPS 12.
 - ASME B16.47: Classes 150, 300 and 600 cover NPS 26–60; Class 900 covers NPS 26–48; Classes 1500 and 2500 are not in B16.47.
-- AWWA C207: NPS 66–102 in 6 in steps; Classes 150 and 300 only.
+- AWWA C207: Classes B, D and E cover the tabulated sizes from NPS 4 to 60; Class F covers NPS 4–48 only. There is no NPS 56 or 58 row.
 - There is no lookup row for NPS 25, 27, 62, 64, 65 or other gaps.
 
 Entering those values stops with a "no lookup entry" error. The web app explains the gap, but a production tool should prevent it.
@@ -164,7 +207,7 @@ The label "ASME Sec VIII / TEMA" implies a code flange design. The workbook actu
 
 **Recommendation:** keep this page for sizing studies. For final design, run ASME VIII Appendix 2 / TEMA calculations in a qualified tool and record the assumptions (design pressure, design temperature, corrosion allowance, gasket dimensions, allowable stresses, tube layout).
 
-## 6. Impact on the sample BOM
+## 8. Impact on the sample BOM
 
 The current default includes verified B16.47 data and the one-flange blind-cover stack. The later steps correct the remaining calculation rules. Changes in the last two rows are measured from the current default. Figures come from the app's regression tests.
 
@@ -179,7 +222,7 @@ The current default includes verified B16.47 data and the one-flange blind-cover
 
 The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,933.4 kg). N5 rises by 376.8 kg and N6 falls by 303.8 kg. The blind-cover fix removes **279.4 kg**. Together they give **+2,727.0 kg** vs workbook R.01. The largest remaining calculation error is the SS316 pressure rating group.
 
-## 7. Suggested improvements
+## 9. Suggested improvements
 
 1. **Keep data provenance.** Record the ASME B16.47-2025 source, verification date and a review signature per data group. Recheck against the licensed edition at each revision.
 2. **Add material group and design temperature.** Replace one fixed Group 1.1 rating row with a proper B16.5 rating table and user inputs. Include the flange material grade and bolting grade.
@@ -187,13 +230,13 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 4. **Add pipe schedule or actual bore.** Use real bore for flange weight and bore checks. Keep NPS × 25.4 as a reference diameter only.
 5. **Make inputs data-driven.** Size, class and series lists should come from the selected standard; disable combinations without lookup rows and show why.
 6. **Refine the weight model where it matters.** Subtract bolt holes, add hub/raised-face allowance, use thread stress area or vendor weights for studs, and add tubesheet perforation allowance when applicable.
-7. **Keep regression anchors.** Retain the workbook example, the 7 unaffected BOM lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines and the 132-row reference fixture. Add at least one anchor per remaining lookup family and a review signature per data revision.
+7. **Keep regression anchors.** Retain the workbook example, the 7 unaffected BOM lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines, the 132-row B16.47 reference fixture and the 108-row AWWA C207 reference fixture. Add at least one anchor per remaining lookup family and a review signature per data revision.
 8. **Version exports.** Add calculation basis, revision, date and QA flag summary to CSV/print output so downstream users know which data and rules were used.
 
-## 8. What the web app does with these findings
+## 10. What the web app does with these findings
 
-- Default calculations use the verified ASME B16.47-2025 rows and the one-flange non-standard blind-cover stack. The single example and the 7 unaffected BOM lines match workbook R.01; N5, N6, V-202, HX-101 Channel Cover and V-201 Top Body Flange use the corrected rules.
-- The **Audit & QA** page records the resolved B16.47 replacement and blind-cover fix, lists the remaining findings with evidence, and shows the impact scenarios.
-- BOM rows show **QA badges** for the remaining workbook rules; verified B16.47 rows and corrected blind covers no longer show the old high warnings.
-- The **Standard Data** page marks all 132 ASME B16.47 rows **Verified** and keeps the other 123 rows marked **Imported**.
-- `tests/calc.test.js` locks the 7 unaffected lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines, the 132-row reference fixture, the verified sample totals and the audit impact totals.
+- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows and the one-flange non-standard blind-cover stack. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). The single example and the 7 unaffected BOM lines match workbook R.01; N5, N6, V-202, HX-101 Channel Cover and V-201 Top Body Flange use the corrected rules.
+- The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenarios.
+- BOM rows show **QA badges**, **bolt pitch / wrench clearance**, **assembly torque (N·m)** and **recommendation** columns. Verified B16.47 and AWWA rows and corrected blind covers no longer show the old high warnings.
+- The **Standard Data** page marks all 132 ASME B16.47 and 108 AWWA C207 rows **Verified** and keeps the 109 B16.5 rows marked **Imported**.
+- `tests/calc.test.js` locks the 7 unaffected lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.

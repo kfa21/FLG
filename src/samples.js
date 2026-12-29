@@ -75,22 +75,28 @@ export const WORKBOOK_BOM_TOTALS = {
 // rows replaced from ASME B16.47-2025 (N5, N6 and V-202).
 export const VERIFIED_B16_47_BOM_EXPECTED = {
   4: { studDiaIn: 2, holeDiaMm: 54.0, studQty: 32, totalStuds: 32, totalNuts: 64, flangeOdMm: 1270, bcdMm: 1168.4, flangeThkMm: 103.4, coverThkMm: 0, studLengthMm: 340, fastenerWeightKg: 275.2, flangeAndCoverWeightKg: 990.4, totalWeightKg: 1265.6 },
-  5: { studDiaIn: 0.75, holeDiaMm: 22.2, studQty: 44, totalStuds: 88, totalNuts: 176, flangeOdMm: 887, bcdMm: 846.1, flangeThkMm: 42.9, coverThkMm: 0, studLengthMm: 145, fastenerWeightKg: 21.68, flangeAndCoverWeightKg: 110.1, totalWeightKg: 263.6 },
+  5: { designPressureMPa: 1.9, studDiaIn: 0.75, holeDiaMm: 22.2, studQty: 44, totalStuds: 88, totalNuts: 176, flangeOdMm: 887, bcdMm: 846.1, flangeThkMm: 42.9, coverThkMm: 0, studLengthMm: 145, fastenerWeightKg: 21.9, flangeAndCoverWeightKg: 110.1, totalWeightKg: 264.0 },
   11: { studDiaIn: 3.25, holeDiaMm: 85.7, studQty: 32, totalStuds: 32, totalNuts: 64, flangeOdMm: 1905, bcdMm: 1746.2, flangeThkMm: 222.2, coverThkMm: 0, studLengthMm: 670, fastenerWeightKg: 1338.84, flangeAndCoverWeightKg: 3996.7, totalWeightKg: 5335.5 },
 };
 
 // Regression expectations for the two non-standard blind-cover lines now on
 // the corrected one-flange stack (HX-101 Channel Cover and V-201 Top Body Flange).
+// V-201 is SS316, so it also uses Group 2.2 pressure and 7930 kg/m³ fasteners.
 export const VERIFIED_NONSTD_BLIND_EXPECTED = {
   9: { studLengthMm: 399, fastenerWeightKg: 299.8, flangeAndCoverWeightKg: 3053.3, totalWeightKg: 3353.1 },
-  10: { studLengthMm: 482, fastenerWeightKg: 608.66, flangeAndCoverWeightKg: 11973.2, totalWeightKg: 12581.9 },
+  10: { designPressureMPa: 1.9, studLengthMm: 477, fastenerWeightKg: 610.19, flangeAndCoverWeightKg: 11831.1, totalWeightKg: 12441.3 },
 };
 
-// Sample BOM totals with verified ASME B16.47 rows and the one-flange
-// non-standard blind-cover stack in use.
+// SS316 B16.5 line N8 now uses Group 2.2 pressure and 7930 kg/m³ fasteners.
+export const VERIFIED_SS_B16_5_EXPECTED = {
+  7: { designPressureMPa: 41.37, fastenerWeightKg: 6.08, flangeAndCoverWeightKg: 17.4, totalWeightKg: 47.0 },
+};
+
+// Sample BOM totals with verified ASME B16.47 rows, the one-flange
+// non-standard blind-cover stack, and SS316 Group 2.2 + 7930 kg/m³ fasteners.
 export const VERIFIED_BOM_TOTALS = {
   jointQty: 19,
   totalStuds: 556,
   totalNuts: 1112,
-  totalWeightKg: 28604.3,
+  totalWeightKg: 28464.3,
 };

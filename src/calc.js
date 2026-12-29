@@ -32,7 +32,7 @@ export const MATERIALS = {
 };
 
 // ASME B16.5 / B16.47 / AWWA C207 ratings at -29 to 38 C, in MPa.
-// Group 1.1 values are the workbook basis. Group 2.2 values are for F316 SS.
+// Carbon steel uses Group 1.1. SS316 / F316 uses Group 2.2.
 export const PRESSURE_RATINGS_MPA = {
   "1.1": { 150: 1.96, 300: 5.1, 600: 10.21, 900: 15.32, 1500: 25.53, 2500: 42.55 },
   "2.2": { 150: 1.9, 300: 4.96, 600: 9.93, 900: 14.89, 1500: 24.82, 2500: 41.37 },
@@ -69,7 +69,6 @@ const NONSTD = {
 const STD_COVER = { allowStressMPa: 155, allowanceMm: 8.5, minThicknessMm: 25 };
 const NUT_VOLUME_FACTOR_IN3 = 1.55; // estimated heavy-hex nut volume = 1.55 d^3
 const MM_PER_IN = 25.4;
-const DENSITY_LEGACY_BOLTING = 7850;
 
 // Screening checks for bolting access and assembly torque. These are explicit
 // assumptions; final tightening must follow the project bolting procedure.
@@ -135,7 +134,7 @@ export function awwaClassPressureMPa(designClass, nps) {
 export function classPressureMPa(designClass, material = "CS", options = {}, size = null) {
   const cls = normalizeClass(designClass);
   if (isAwwaClass(cls)) return awwaClassPressureMPa(cls, size);
-  const key = options.useMaterialPressureGroup && material === "SS" ? "2.2" : "1.1";
+  const key = material === "SS" ? "2.2" : "1.1";
   return PRESSURE_RATINGS_MPA[key][cls];
 }
 
@@ -253,10 +252,11 @@ function fastenerWeightPerJointKg(studQty, studDiaIn, studLengthMm, densityKgM3)
 /**
  * Calculate one joint item (per joint, plus all-joints totals).
  *
- * Audit options:
- *   correctFastenerDensity  - use actual material density for studs and nuts
- *   correctHoleClearance    - ASME +1/8 in clearance through 2-1/4 in studs
- *   useMaterialPressureGroup - use B16.5 Group 2.2 rating for stainless steel
+ * Default rules:
+ *   - SS316 uses ASME B16.5 Group 2.2 pressure ratings.
+ *   - SS316 studs and nuts use 7930 kg/m³ material density.
+ * Audit option:
+ *   correctHoleClearance - ASME +1/8 in clearance through 2-1/4 in studs
  */
 export function tensileStressAreaMm2(studDiaIn) {
   const tpi = UNC_TPI[studDiaIn] || 8;
@@ -359,11 +359,7 @@ export function calculateItem(input, options = {}) {
 
   const material = MATERIALS[materialKey];
   const isAwwa = designType === "Standard" && awwaClass;
-  const pressureGroup = isAwwa
-    ? `AWWA ${designClass}`
-    : options.useMaterialPressureGroup && materialKey === "SS"
-      ? "2.2"
-      : "1.1";
+  const pressureGroup = isAwwa ? `AWWA ${designClass}` : materialKey === "SS" ? "2.2" : "1.1";
   const designPressureMPa = isAwwa
     ? awwaClassPressureMPa(designClass, size)
     : PRESSURE_RATINGS_MPA[pressureGroup][designClass];
@@ -481,7 +477,7 @@ export function calculateItem(input, options = {}) {
     jointConfig === "pair" ? 0 : roundTo(discWeightKg(flangeOdMm, coverThkMm, density), 2);
   const flangeAndCoverWeightKg = roundTo(flangesWeightKg + coverOrTubesheetWeightKg, 1);
 
-  const boltingDensityKgM3 = options.correctFastenerDensity ? density : DENSITY_LEGACY_BOLTING;
+  const boltingDensityKgM3 = density;
   const fastenerWeightKg = roundTo(
     fastenerWeightPerJointKg(studQty, studDiaIn, studLengthMm, boltingDensityKgM3),
     2,
@@ -505,20 +501,6 @@ export function calculateItem(input, options = {}) {
       code: "nonstd-caveat",
       severity: "medium",
       message: "Custom non-standard geometry is a preliminary estimate. Confirm with an ASME VIII Appendix 2 / TEMA flange design and the applicable gasket data.",
-    });
-  }
-  if (materialKey === "SS" && !options.correctFastenerDensity) {
-    flags.push({
-      code: "ss-fastener-density",
-      severity: "medium",
-      message: "Fastener weight uses 7850 kg/m³ (carbon steel) even though flange density is 7930 kg/m³ (SS316).",
-    });
-  }
-  if (materialKey === "SS" && !options.useMaterialPressureGroup && !isAwwa) {
-    flags.push({
-      code: "ss-pressure-group",
-      severity: "high",
-      message: "Design pressure uses B16.5 Group 1.1 (carbon steel). SS316 belongs to Group 2.2 and has a lower rating at 38 °C.",
     });
   }
   if (!lookupRow?.holeDiaMm && studDiaIn > 1 && !options.correctHoleClearance) {

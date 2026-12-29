@@ -16,6 +16,7 @@ import {
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
   VERIFIED_NONSTD_BLIND_EXPECTED,
+  VERIFIED_SS_B16_5_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
   WORKBOOK_SINGLE_EXPECTED,
@@ -59,16 +60,17 @@ describe("workbook parity: single-item example", () => {
 
 describe("workbook parity: 12-line BOM", () => {
   const calc = calculateBom(SAMPLE_BOM);
-  const UNCHANGED_BY_CORRECTIONS = [0, 1, 2, 3, 6, 7, 8];
+  const UNCHANGED_BY_CORRECTIONS = [0, 1, 2, 3, 6, 8];
   const CORRECTED_BY_B16_47 = [4, 5, 11];
   const CORRECTED_BLIND_COVER = [9, 10];
+  const CORRECTED_BY_SS316 = [7];
 
   test("all 12 lines calculate", () => {
     expect(calc.lines).toHaveLength(12);
     expect(calc.invalidCount).toBe(0);
   });
 
-  test("the seven unaffected lines match the workbook columns", () => {
+  test("the six unaffected lines match the workbook columns", () => {
     for (const index of UNCHANGED_BY_CORRECTIONS) {
       const line = calc.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
@@ -104,6 +106,21 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
+  test("the SS316 B16.5 line now differs from workbook R.01", () => {
+    for (const index of CORRECTED_BY_SS316) {
+      const line = calc.lines[index];
+      const workbook = WORKBOOK_BOM_EXPECTED[index];
+      expect(line.ok).toBe(true);
+      expect(line.result.designPressureMPa).toBe(41.37);
+      expect(line.result.pressureGroup).toBe("2.2");
+      expect(line.result.totalWeightKg).not.toBe(workbook.totalWeightKg);
+      for (const [key, value] of Object.entries(VERIFIED_SS_B16_5_EXPECTED[index])) {
+        const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
+        expect(Math.abs(line.result[key] - value)).toBeLessThanOrEqual(tolerance);
+      }
+    }
+  });
+
   test("the corrected B16.47 sample lines match verified-data expectations", () => {
     for (const [index, expected] of Object.entries(VERIFIED_B16_47_BOM_EXPECTED)) {
       const line = calc.lines[Number(index)];
@@ -115,14 +132,14 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
-  test("grand totals use the verified B16.47 data and corrected blind stack", () => {
+  test("grand totals use verified data, the blind stack and SS316 corrections", () => {
     expect(calc.totals.jointQty).toBe(VERIFIED_BOM_TOTALS.jointQty);
     expect(calc.totals.totalStuds).toBe(VERIFIED_BOM_TOTALS.totalStuds);
     expect(calc.totals.totalNuts).toBe(VERIFIED_BOM_TOTALS.totalNuts);
     expect(calc.totals.totalWeightKg).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
     const lineSum = roundTo(calc.lines.reduce((sum, line) => sum + line.result.totalWeightKg, 0), 1);
     expect(lineSum).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
-    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(2727.0);
+    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(2587.0);
   });
 });
 
@@ -262,12 +279,7 @@ describe("verified ASME B16.47 lookup rows", () => {
 });
 
 describe("audit corrections", () => {
-  const fixedCalcOnly = { correctFastenerDensity: true };
-  const fullFix = {
-    correctFastenerDensity: true,
-    correctHoleClearance: true,
-    useMaterialPressureGroup: true,
-  };
+  const holeFix = { correctHoleClearance: true };
 
   test("non-standard blind cover uses one flange thickness by default", () => {
     const hx = calculateItem(SAMPLE_BOM[9]);
@@ -276,20 +288,34 @@ describe("audit corrections", () => {
     expect(hx.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
 
     const v = calculateItem(SAMPLE_BOM[10]);
-    expect(v.studLengthMm).toBe(482);
-    expect(v.totalWeightKg).toBe(12581.9);
+    expect(v.studLengthMm).toBe(477);
+    expect(v.totalWeightKg).toBe(12441.3);
+    expect(v.designPressureMPa).toBe(1.9);
     expect(v.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
 
     // Tubesheet and flange-pair joints still use two flanges in the stack.
     expect(calculateItem(SAMPLE_BOM[8]).studLengthMm).toBe(591);
   });
 
-  test("stainless fasteners use 7930 kg/m3 when density correction is enabled", () => {
-    const legacy = calculateItem(SAMPLE_BOM[5]);
-    const fixed = calculateItem(SAMPLE_BOM[5], { correctFastenerDensity: true });
-    expect(legacy.fastenerWeightKg).toBe(21.68);
-    expect(fixed.fastenerWeightKg).toBe(21.9);
-    expect(fixed.fastenerWeightKg).toBeGreaterThan(legacy.fastenerWeightKg);
+  test("SS316 uses Group 2.2 pressure ratings by default", () => {
+    const ss = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "SS" });
+    const cs = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "CS" });
+    expect(ss.pressureGroup).toBe("2.2");
+    expect(ss.designPressureMPa).toBe(4.96);
+    expect(cs.pressureGroup).toBe("1.1");
+    expect(cs.designPressureMPa).toBe(5.1);
+    expect(ss.flags.some((flag) => flag.code === "ss-pressure-group")).toBe(false);
+  });
+
+  test("SS316 studs and nuts use 7930 kg/m3 by default", () => {
+    const ss = calculateItem(SAMPLE_BOM[5]);
+    expect(ss.material.densityKgM3).toBe(7930);
+    expect(ss.fastenerWeightKg).toBe(21.9);
+    expect(ss.flags.some((flag) => flag.code === "ss-fastener-density")).toBe(false);
+    // Passing old audit flags must not change the corrected default.
+    const same = calculateItem(SAMPLE_BOM[5], { correctFastenerDensity: false, useMaterialPressureGroup: false });
+    expect(same.fastenerWeightKg).toBe(21.9);
+    expect(same.designPressureMPa).toBe(1.9);
   });
 
   test("ASME B16.5 bolt clearance is +1/8 in through 2-1/4 in", () => {
@@ -299,18 +325,9 @@ describe("audit corrections", () => {
     expect(fixed.holeDiaMm).toBe(41.3);
   });
 
-  test("stainless design pressure uses Group 2.2 when corrected", () => {
-    const legacy = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "SS" });
-    const fixed = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "SS" }, { useMaterialPressureGroup: true });
-    expect(legacy.designPressureMPa).toBe(5.1);
-    expect(legacy.pressureGroup).toBe("1.1");
-    expect(fixed.designPressureMPa).toBe(4.96);
-    expect(fixed.pressureGroup).toBe("2.2");
-  });
-
   test("audit impact totals shown in the app are stable", () => {
-    expect(roundTo(calculateBom(SAMPLE_BOM, fixedCalcOnly).totals.totalWeightKg, 1)).toBe(28611.1);
-    expect(roundTo(calculateBom(SAMPLE_BOM, fullFix).totals.totalWeightKg, 1)).toBe(28249.7);
+    expect(roundTo(calculateBom(SAMPLE_BOM).totals.totalWeightKg, 1)).toBe(28464.3);
+    expect(roundTo(calculateBom(SAMPLE_BOM, holeFix).totals.totalWeightKg, 1)).toBe(28249.7);
   });
 });
 

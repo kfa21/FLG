@@ -24,6 +24,7 @@ import {
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
   VERIFIED_NONSTD_BLIND_EXPECTED,
+  VERIFIED_SS_B16_5_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
   WORKBOOK_SINGLE_EXPECTED,
@@ -301,7 +302,7 @@ function calculatorHtml() {
           </div>
           <div class="form-note">
             <span>${ICON.info}</span>
-            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
+            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, SS316 Group 2.2 pressure ratings and 7930 kg/m³ fasteners, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
           </div>
         </form>
       </div>
@@ -1104,29 +1105,28 @@ const FINDINGS = [
     rec: "Use the check for layout screening. Confirm actual nut dimensions, wrench or tensioner clearance, lubricant friction factor K and the approved tightening procedure before issue.",
   },
   {
-    severity: "high",
-    title: "Stainless steel uses the carbon-steel pressure rating group",
-    text: "Design pressure is taken from ASME B16.5 Group 1.1 (A105 carbon steel) for every material. SS316 belongs to Group 2.2 and has lower ratings. The effect reaches 3.2% at Class 150 and changes the V-201 non-standard geometry.",
+    severity: "info",
+    title: "Resolved: SS316 now uses ASME B16.5 Group 2.2 pressure ratings",
+    text: "SS316 now takes its design pressure from ASME B16.5 Group 2.2 instead of the carbon-steel Group 1.1 basis. N6, N8 and V-201 now report Group 2.2 ratings. V-201 geometry also follows the lower 1.90 MPa rating.",
     evidence: [
-      "CL150: 1.96 vs 1.90 MPa",
-      "CL300: 5.10 vs 4.96 MPa",
-      "CL600: 10.21 vs 9.93 MPa",
-      "CL2500: 42.55 vs 41.37 MPa",
-      "SS rows: N6, N8 and V-201",
+      "CL150: 1.96 → 1.90 MPa (−3.2%); CL300: 5.10 → 4.96 MPa",
+      "CL600: 10.21 → 9.93 MPa; CL2500: 42.55 → 41.37 MPa",
+      "V-201 at 1.90 MPa: flange thickness 198 → 195 mm, cover 177 → 175 mm, stud length 482 → 477 mm",
+      "With the 7930 kg/m³ fastener fix, sample total: 28,604.3 → 28,464.3 kg",
     ],
-    rec: "Add material group and design temperature as inputs, read the rating from the correct B16.5 table, and do not reuse one Group 1.1 value for both material pairs.",
+    rec: "Keep Group 2.2 for SS316. Add design temperature and the other material groups in a later revision.",
   },
   {
-    severity: "medium",
-    title: "Stainless fastener weight still uses carbon-steel density",
-    text: "Flanges and covers use 7930 kg/m³ for SS316, but studs and nuts always use 7850 kg/m³. The nut mass is a geometric estimate (1.55 d³), so it must at least follow the same material density.",
+    severity: "info",
+    title: "Resolved: SS316 studs and nuts now use 7930 kg/m³",
+    text: "Fastener weight now uses the selected material density. SS316 studs and nuts use 7930 kg/m³; carbon steel remains 7850 kg/m³. The old 7850 kg/m³ stainless default and its QA flag are removed.",
     evidence: [
-      "+1.02% fastener mass when 7930 kg/m³ is used",
-      "Sample total: +8.8 kg across SS lines",
-      "N6 fastener / joint: 25.52 → 25.78 kg",
-      "N8 fastener / joint: 6.02 → 6.08 kg",
+      "SS316 fasteners are about +1.02% heavier than on the old 7850 kg/m³ basis",
+      "N6 fastener / joint: 21.68 → 21.90 kg; line 263.6 → 264.0 kg",
+      "N8 fastener / joint: 6.02 → 6.08 kg; line 46.8 → 47.0 kg",
+      "V-201 fastener / joint: 604.03 → 610.19 kg with Group 2.2; density adds 6.8 kg to the sample total",
     ],
-    rec: "Pass actual stud and nut density into the fastener weight function. If stud and nut grades differ, keep separate densities and material fields.",
+    rec: "Keep actual material density for studs and nuts. Add separate density fields if stud and nut grades differ.",
   },
   {
     severity: "medium",
@@ -1209,15 +1209,12 @@ function findingHtml(finding, index) {
 
 function auditHtml() {
   const base = calculateBom(SAMPLE_BOM);
-  const calcFixes = calculateBom(SAMPLE_BOM, { correctFastenerDensity: true });
-  const full = calculateBom(SAMPLE_BOM, { correctFastenerDensity: true, correctHoleClearance: true, useMaterialPressureGroup: true });
+  const holeFix = calculateBom(SAMPLE_BOM, { correctHoleClearance: true });
   const b = base.totals.totalWeightKg;
-  const c2 = calcFixes.totals.totalWeightKg;
-  const c3 = full.totals.totalWeightKg;
+  const c2 = holeFix.totals.totalWeightKg;
   const workbookTotal = WORKBOOK_BOM_TOTALS.totalWeightKg;
   const dataDelta = roundTo(b - workbookTotal, 1);
   const d2 = roundTo(c2 - b, 1);
-  const d3 = roundTo(c3 - b, 1);
   const b1647Count = STANDARD_DB.filter((r) => r.standard.includes("B16.47")).length;
   const awwaCount = STANDARD_DB.filter((r) => r.standard === "AWWA C207").length;
   const parityIssues = (() => {
@@ -1233,9 +1230,9 @@ function auditHtml() {
         } else issues += 1;
       }
     }
-    // The B16.47 lines and the two blind covers use corrected rules, so only
-    // the seven unaffected lines are compared with workbook R.01.
-    for (const index of [0, 1, 2, 3, 6, 7, 8]) {
+    // The B16.47, blind-cover and SS316 lines use corrected rules, so only
+    // the six unaffected lines are compared with workbook R.01.
+    for (const index of [0, 1, 2, 3, 6, 8]) {
       const line = base.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
       for (const [key, value] of Object.entries(expected)) {
@@ -1260,6 +1257,14 @@ function auditHtml() {
         if (Math.abs(got - value) > tolerance) issues += 1;
       }
     }
+    for (const [index, expected] of Object.entries(VERIFIED_SS_B16_5_EXPECTED)) {
+      const line = base.lines[Number(index)];
+      for (const [key, value] of Object.entries(expected)) {
+        const got = key === "fastenerWeightKg" ? line.result[key] : roundTo(line.result[key], 1);
+        const tolerance = key === "fastenerWeightKg" ? 0.006 : 0.051;
+        if (Math.abs(got - value) > tolerance) issues += 1;
+      }
+    }
     if (base.totals.totalWeightKg !== VERIFIED_BOM_TOTALS.totalWeightKg) issues += 1;
     if (base.totals.jointQty !== VERIFIED_BOM_TOTALS.jointQty) issues += 1;
     if (base.totals.totalStuds !== VERIFIED_BOM_TOTALS.totalStuds) issues += 1;
@@ -1268,10 +1273,10 @@ function auditHtml() {
   })();
 
   const checks = [
-    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: the single example and the 7 unaffected BOM lines match workbook R.01 within display rounding." : `${parityIssues} parity mismatch(es) found.` },
+    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: the single example and the 6 unaffected BOM lines match workbook R.01 within display rounding." : `${parityIssues} parity mismatch(es) found.` },
     { cls: "", svg: STAT_ICON.check, text: `${b1647Count} ASME B16.47 rows match ASME B16.47-2025 tables 32–42 and General Note (h); all 132 are locked by reference regression tests.` },
     { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
-    { cls: "warn", svg: STAT_ICON.warn, text: "SS316 rows use Group 1.1 pressure ratings and carbon-steel fastener density." },
+    { cls: "", svg: STAT_ICON.check, text: "SS316 rows use ASME B16.5 Group 2.2 pressure ratings and 7930 kg/m³ for studs and nuts." },
     { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt-hole clearance uses +3/16 in above 1 in for workbook-basis rows; B16.47 and AWWA rows use their tabulated or standard +1/8 in hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
@@ -1284,11 +1289,11 @@ function auditHtml() {
       <div class="verify-icon">${STAT_ICON.check}</div>
       <div>
         <span class="eyebrow">Workbook arithmetic</span>
-        <h2>Verified data and the blind-cover fix change five sample lines; the other 7 match R.01.</h2>
-        <p>The engine reproduces the single-item example and the 7 unaffected BOM lines. N5, N6 and V-202 use verified ASME B16.47-2025 data. HX-101 Channel Cover and V-201 Top Body Flange use the corrected one-flange blind stack. These five lines intentionally differ from workbook R.01. The remaining findings below are workbook rules that are not corrected by default.</p>
+        <h2>Verified data and SS316 corrections change six sample lines; the other 6 match R.01.</h2>
+        <p>The engine reproduces the single-item example and the 6 unaffected BOM lines. N5, N6 and V-202 use verified ASME B16.47-2025 data. HX-101 Channel Cover uses the corrected one-flange blind stack. N8 and V-201 use SS316 Group 2.2 ratings and 7930 kg/m³ studs and nuts. These six lines intentionally differ from workbook R.01. The remaining findings below are workbook rules that are not corrected by default.</p>
       </div>
       <div class="verify-nums">
-        <div><span>R.01 lines matched</span><strong>7 / 12</strong></div>
+        <div><span>R.01 lines matched</span><strong>6 / 12</strong></div>
         <div><span>Total weight</span><strong>${fmt(b, 1)} kg</strong></div>
         <div><span>Studs</span><strong>${base.totals.totalStuds}</strong></div>
         <div><span>Nuts</span><strong>${base.totals.totalNuts.toLocaleString("en-US")}</strong></div>
@@ -1303,17 +1308,16 @@ function auditHtml() {
       <aside class="audit-side">
         <section class="panel impact-card">
           <h3>Impact on the sample BOM</h3>
-          <p class="sub">The current default includes verified B16.47 data and the one-flange blind-cover stack. The later rows correct the remaining calculation rules. Changes in the last two rows are measured from the current default.</p>
+          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, and the SS316 Group 2.2 and 7930 kg/m³ fixes. The last row adds the optional ASME hole-clearance correction.</p>
           <table class="impact-table">
             <thead><tr><th>Basis</th><th>Total weight</th><th>Change</th></tr></thead>
             <tbody>
               <tr><td>Workbook R.01 as supplied</td><td>${fmt(workbookTotal, 1)} kg</td><td>—</td></tr>
-              <tr><td>Verified B16.47 + blind-cover fix (current default)</td><td>${fmt(b, 1)} kg</td><td><span class="pos delta">+${fmt(dataDelta, 1)} kg</span></td></tr>
-              <tr><td>+ SS fastener density</td><td>${fmt(c2, 1)} kg</td><td><span class="${d2 < 0 ? "neg" : "pos"} delta">${d2 > 0 ? "+" : ""}${fmt(d2, 1)} kg</span></td></tr>
-              <tr><td>Full corrected basis*</td><td>${fmt(c3, 1)} kg</td><td><span class="${d3 < 0 ? "neg" : "pos"} delta">${d3 > 0 ? "+" : ""}${fmt(d3, 1)} kg</span></td></tr>
+              <tr><td>Current default</td><td>${fmt(b, 1)} kg</td><td><span class="pos delta">+${fmt(dataDelta, 1)} kg</span></td></tr>
+              <tr><td>+ ASME hole clearance*</td><td>${fmt(c2, 1)} kg</td><td><span class="${d2 < 0 ? "neg" : "pos"} delta">${d2 > 0 ? "+" : ""}${fmt(d2, 1)} kg</span></td></tr>
             </tbody>
           </table>
-          <div class="impact-note">The current default is +${fmt(dataDelta, 1)} kg above workbook R.01: verified B16.47 data adds 3,006.4 kg and the blind-cover fix removes 279.4 kg. * Also uses B16.5 Group 2.2 ratings for SS316 and ASME hole clearance for non-standard estimates. Because the reconstructed non-standard geometry uses the hole diameter, the hole fix slightly shrinks custom OD/BCD. V-201 stud count stays 76 but its OD and thickness reduce at 1.90 MPa.</div>
+          <div class="impact-note">The current default is +${fmt(dataDelta, 1)} kg above workbook R.01: verified B16.47 data adds 3,006.4 kg, the blind-cover fix removes 279.4 kg, and the SS316 Group 2.2 + density fixes remove 140.0 kg net. * Uses ASME +1/8 in hole clearance for non-standard estimates. Because the reconstructed non-standard geometry uses hole diameter, this slightly shrinks custom OD/BCD and removes ${fmt(Math.abs(d2), 1)} kg. V-201 stays at 76 studs but its flange thickness and cover reduce at 1.90 MPa.</div>
         </section>
 
         <section class="panel checks-card">
@@ -1328,7 +1332,7 @@ function auditHtml() {
       <p>Actions that remove the most risk for the next revision.</p>
       <div class="improve-grid">
         <div class="improve-item"><span class="num">01</span><h4>Keep data provenance</h4><p>Record the ASME B16.47-2025 and ANSI/AWWA C207-18 sources, verification date and a review signature for each lookup group. Recheck against the licensed copies at each revision.</p></div>
-        <div class="improve-item"><span class="num">02</span><h4>Add material group and temperature</h4><p>Select the B16.5 rating table from flange material and design temperature instead of one fixed Group 1.1 row at 38 °C.</p></div>
+        <div class="improve-item"><span class="num">02</span><h4>Add design temperature and material groups</h4><p>Extend the rating lookup beyond the current 38 °C basis and the carbon-steel Group 1.1 and SS316 Group 2.2 rows.</p></div>
         <div class="improve-item"><span class="num">03</span><h4>Separate estimate from code design</h4><p>Rename non-standard results “screening estimate”. Issue final custom flanges only after an ASME VIII Appendix 2 / TEMA check.</p></div>
         <div class="improve-item"><span class="num">04</span><h4>Add pipe schedule / actual bore</h4><p>Use the real bore for flange weight and bore checks. Keep NPS × 25.4 only as the standard reference diameter.</p></div>
         <div class="improve-item"><span class="num">05</span><h4>Make allowed values data-driven</h4><p>Build size, class and series lists from the selected standard. Disable combinations with no lookup row and explain why.</p></div>

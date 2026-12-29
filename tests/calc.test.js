@@ -1,0 +1,321 @@
+import { describe, expect, test } from "bun:test";
+import {
+  FlangeCalcError,
+  calculateBom,
+  calculateItem,
+  findLookup,
+  roundTo,
+  selectStandardName,
+} from "../src/calc.js";
+import { STANDARD_DB } from "../src/data.js";
+import {
+  DEFAULT_SINGLE_ITEM,
+  SAMPLE_BOM,
+  VERIFIED_B16_47_BOM_EXPECTED,
+  VERIFIED_BOM_TOTALS,
+  WORKBOOK_BOM_EXPECTED,
+  WORKBOOK_BOM_TOTALS,
+  WORKBOOK_SINGLE_EXPECTED,
+} from "../src/samples.js";
+import { B1647_REFERENCE } from "./b1647-reference.js";
+
+const singleInput = { ...DEFAULT_SINGLE_ITEM, jointQty: 1 };
+
+describe("workbook parity: single-item example", () => {
+  const result = calculateItem(singleInput);
+
+  test("text and dimension outputs match the workbook", () => {
+    expect(result.applicableStandard).toBe(WORKBOOK_SINGLE_EXPECTED.applicableStandard);
+    for (const key of [
+      "designPressureMPa",
+      "densityKgM3",
+      "boltAllowableMPa",
+      "boreIdMm",
+      "studDiaIn",
+      "holeDiaMm",
+      "studQty",
+      "flangeOdMm",
+      "bcdMm",
+      "flangeThkMm",
+      "coverThkMm",
+      "studLengthMm",
+    ]) {
+      expect(roundTo(result[key], 2)).toBe(WORKBOOK_SINGLE_EXPECTED[key]);
+    }
+  });
+
+  test("weight outputs match at the sheet's displayed precision", () => {
+    expect(result.fastenerWeightKg).toBe(WORKBOOK_SINGLE_EXPECTED.fastenerWeightKg);
+    expect(roundTo(result.flangesWeightKg, 1)).toBe(WORKBOOK_SINGLE_EXPECTED.flangesWeightKg);
+    expect(roundTo(result.coverOrTubesheetWeightKg, 1)).toBe(WORKBOOK_SINGLE_EXPECTED.coverOrTubesheetWeightKg);
+    expect(roundTo(result.flangeAndCoverWeightKg, 1)).toBe(555.3);
+    expect(roundTo(result.jointAssemblyWeightKg, 1)).toBe(WORKBOOK_SINGLE_EXPECTED.jointAssemblyWeightKg);
+  });
+});
+
+describe("workbook parity: 12-line BOM", () => {
+  const calc = calculateBom(SAMPLE_BOM);
+  const UNCHANGED_BY_B16_47 = [0, 1, 2, 3, 6, 7, 8, 9, 10];
+  const CORRECTED_BY_B16_47 = [4, 5, 11];
+
+  test("all 12 lines calculate", () => {
+    expect(calc.lines).toHaveLength(12);
+    expect(calc.invalidCount).toBe(0);
+  });
+
+  test("the nine non-B16.47 lines match the workbook columns", () => {
+    for (const index of UNCHANGED_BY_B16_47) {
+      const line = calc.lines[index];
+      const expected = WORKBOOK_BOM_EXPECTED[index];
+      expect(line.ok).toBe(true);
+      for (const [key, value] of Object.entries(expected)) {
+        const actual = line.result[key];
+        const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
+        expect(Math.abs(actual - value)).toBeLessThanOrEqual(tolerance);
+      }
+    }
+  });
+
+  test("the three B16.47 lines now differ from workbook R.01", () => {
+    for (const index of CORRECTED_BY_B16_47) {
+      const line = calc.lines[index];
+      const workbook = WORKBOOK_BOM_EXPECTED[index];
+      expect(line.ok).toBe(true);
+      expect(line.result.totalWeightKg).not.toBe(workbook.totalWeightKg);
+      expect(line.result.totalWeightKg).not.toBeCloseTo(workbook.totalWeightKg, 1);
+    }
+  });
+
+  test("the corrected B16.47 sample lines match verified-data expectations", () => {
+    for (const [index, expected] of Object.entries(VERIFIED_B16_47_BOM_EXPECTED)) {
+      const line = calc.lines[Number(index)];
+      expect(line.ok).toBe(true);
+      for (const [key, value] of Object.entries(expected)) {
+        const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
+        expect(Math.abs(line.result[key] - value)).toBeLessThanOrEqual(tolerance);
+      }
+    }
+  });
+
+  test("grand totals use the verified B16.47 data", () => {
+    expect(calc.totals.jointQty).toBe(VERIFIED_BOM_TOTALS.jointQty);
+    expect(calc.totals.totalStuds).toBe(VERIFIED_BOM_TOTALS.totalStuds);
+    expect(calc.totals.totalNuts).toBe(VERIFIED_BOM_TOTALS.totalNuts);
+    expect(calc.totals.totalWeightKg).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
+    const lineSum = roundTo(calc.lines.reduce((sum, line) => sum + line.result.totalWeightKg, 0), 1);
+    expect(lineSum).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
+    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(3006.4);
+  });
+});
+
+describe("standard lookup database", () => {
+  test("contains 255 rows: 109 B16.5, 132 verified B16.47 and 14 AWWA", () => {
+    expect(STANDARD_DB).toHaveLength(255);
+    expect(STANDARD_DB.filter((row) => row.standard === "ASME B16.5")).toHaveLength(109);
+    expect(STANDARD_DB.filter((row) => row.standard.startsWith("ASME B16.47"))).toHaveLength(132);
+    expect(STANDARD_DB.filter((row) => row.standard === "AWWA C207")).toHaveLength(14);
+  });
+
+  test("has valid quantities and radial geometry", () => {
+    for (const row of STANDARD_DB) {
+      expect(row.qty % 4).toBe(0);
+      expect(row.bcdMm).toBeLessThan(row.odMm);
+      // A 1-1/4 in clearance hole must fit between the bolt circle and flange edge.
+      const largestHole = ((row.studDiaIn + 0.25) * 25.4);
+      expect(largestHole).toBeLessThan(row.odMm - row.bcdMm);
+    }
+  });
+
+  test("standard selection maps to the expected families", () => {
+    expect(selectStandardName("Standard", 24, "Series A")).toBe("ASME B16.5");
+    expect(selectStandardName("Standard", 36, "Series A")).toBe("ASME B16.47 Series A");
+    expect(selectStandardName("Standard", 30, "Series B")).toBe("ASME B16.47 Series B");
+    expect(selectStandardName("Standard", 72, "Series A")).toBe("AWWA C207");
+    expect(selectStandardName("Standard", 25, "Series A")).toBeNull();
+    expect(selectStandardName("Non-Standard", 1450, "Series A")).toBe("ASME Sec VIII / TEMA");
+  });
+
+  test("NPS 36 Class 300 Series A uses the verified ASME B16.47-2025 row", () => {
+    const row = findLookup("ASME B16.47 Series A", 36, 300, "Series A");
+    expect(row).toMatchObject({
+      odMm: 1270,
+      bcdMm: 1168.4,
+      thkMm: 103.4,
+      studDiaIn: 2,
+      holeDiaMm: 54,
+      qty: 32,
+      rfStudLenMm: 340,
+    });
+  });
+
+  test("Series B Class 900 is now available from NPS 26 through 48", () => {
+    expect(findLookup("ASME B16.47 Series B", 38, 900, "Series B")).toMatchObject({
+      odMm: 1460,
+      bcdMm: 1289,
+      thkMm: 190.5,
+      studDiaIn: 3.5,
+      qty: 20,
+      rfStudLenMm: 605,
+    });
+    expect(findLookup("ASME B16.47 Series B", 48, 900, "Series B")).not.toBeNull();
+    expect(findLookup("ASME B16.47 Series B", 50, 900, "Series B")).toBeNull();
+  });
+});
+
+describe("verified ASME B16.47 lookup rows", () => {
+  const b1647Rows = STANDARD_DB.filter((row) => row.standard.startsWith("ASME B16.47"));
+
+  test("the database has exactly the 132 reference rows", () => {
+    expect(b1647Rows).toHaveLength(132);
+    expect(B1647_REFERENCE).toHaveLength(132);
+  });
+
+  test("every row matches the ASME B16.47-2025 dimensions and bolting", () => {
+    for (const [series, designClass, nps, stud, hole, qty, od, bcd, thk, rfLength] of B1647_REFERENCE) {
+      const row = findLookup(`ASME B16.47 Series ${series}`, nps, designClass, `Series ${series}`);
+      expect(row).not.toBeNull();
+      expect(row).toMatchObject({
+        standard: `ASME B16.47 Series ${series}`,
+        series: `Series ${series}`,
+        nps,
+        class: designClass,
+        studDiaIn: stud,
+        holeDiaMm: roundTo(hole * 25.4, 1),
+        qty,
+        odMm: od,
+        bcdMm: bcd,
+        thkMm: thk,
+        rfStudLenMm: rfLength,
+      });
+    }
+  });
+
+  test("series and class coverage matches the published tables", () => {
+    const count = (series, cls) => b1647Rows.filter((row) => row.series === series && row.class === cls).length;
+    expect(count("Series A", 150)).toBe(18);
+    expect(count("Series A", 300)).toBe(18);
+    expect(count("Series A", 600)).toBe(18);
+    expect(count("Series A", 900)).toBe(12);
+    expect(count("Series B", 150)).toBe(18);
+    expect(count("Series B", 300)).toBe(18);
+    expect(count("Series B", 600)).toBe(18);
+    expect(count("Series B", 900)).toBe(12);
+  });
+
+  test("Series B Classes 600 and 900 from NPS 38 use Series A dimensions (Note h)", () => {
+    for (const [designClass, maxNps] of [[600, 60], [900, 48]]) {
+      for (let nps = 38; nps <= maxNps; nps += 2) {
+        const a = findLookup("ASME B16.47 Series A", nps, designClass, "Series A");
+        const b = findLookup("ASME B16.47 Series B", nps, designClass, "Series B");
+        expect(a).not.toBeNull();
+        expect(b).not.toBeNull();
+        for (const key of ["studDiaIn", "holeDiaMm", "qty", "odMm", "bcdMm", "thkMm", "rfStudLenMm"]) {
+          expect(b[key]).toBe(a[key]);
+        }
+      }
+    }
+  });
+
+  test("corrected N5, N6 and V-202 rows use verified geometry and bolting", () => {
+    const anchors = {
+      4: { studDiaIn: 2, holeDiaMm: 54.0, qty: 32, odMm: 1270, bcdMm: 1168.4, thkMm: 103.4, rfStudLenMm: 340 },
+      5: { studDiaIn: 0.75, holeDiaMm: 22.2, qty: 44, odMm: 887, bcdMm: 846.1, thkMm: 42.9, rfStudLenMm: 145 },
+      11: { studDiaIn: 3.25, holeDiaMm: 85.7, qty: 32, odMm: 1905, bcdMm: 1746.2, thkMm: 222.2, rfStudLenMm: 655 },
+    };
+    for (const [index, expected] of Object.entries(anchors)) {
+      const lookup = calculateItem(SAMPLE_BOM[Number(index)]).lookupRow;
+      expect(lookup).toMatchObject(expected);
+    }
+  });
+
+  test("corrected sample rows no longer carry the old high lookup flag", () => {
+    const calc = calculateBom(SAMPLE_BOM);
+    for (const index of [4, 5, 11]) {
+      const result = calc.lines[index].result;
+      expect(result.flags.some((flag) => flag.code === "b1647-lookup")).toBe(false);
+    }
+    expect(calc.lines[4].result.holeDiaMm).toBe(54.0);
+    expect(calc.lines[5].result.holeDiaMm).toBe(22.2);
+    expect(calc.lines[11].result.holeDiaMm).toBe(85.7);
+  });
+});
+
+describe("audit corrections", () => {
+  const fixedCalcOnly = { correctBlindStudLength: true, correctFastenerDensity: true };
+  const fullFix = {
+    correctBlindStudLength: true,
+    correctFastenerDensity: true,
+    correctHoleClearance: true,
+    useMaterialPressureGroup: true,
+  };
+
+  test("non-standard blind stud length is one flange thickness shorter when fixed", () => {
+    const hxLegacy = calculateItem(SAMPLE_BOM[9]);
+    const hxFixed = calculateItem(SAMPLE_BOM[9], fixedCalcOnly);
+    expect(hxLegacy.studLengthMm).toBe(567);
+    expect(hxFixed.studLengthMm).toBe(399);
+
+    const vLegacy = calculateItem(SAMPLE_BOM[10]);
+    const vFixed = calculateItem(SAMPLE_BOM[10], fixedCalcOnly);
+    expect(vLegacy.studLengthMm).toBe(680);
+    expect(vFixed.studLengthMm).toBe(482);
+  });
+
+  test("stainless fasteners use 7930 kg/m3 when density correction is enabled", () => {
+    const legacy = calculateItem(SAMPLE_BOM[5]);
+    const fixed = calculateItem(SAMPLE_BOM[5], { correctFastenerDensity: true });
+    expect(legacy.fastenerWeightKg).toBe(21.68);
+    expect(fixed.fastenerWeightKg).toBe(21.9);
+    expect(fixed.fastenerWeightKg).toBeGreaterThan(legacy.fastenerWeightKg);
+  });
+
+  test("ASME B16.5 bolt clearance is +1/8 in through 2-1/4 in", () => {
+    const legacy = calculateItem(SAMPLE_BOM[2]);
+    const fixed = calculateItem(SAMPLE_BOM[2], { correctHoleClearance: true });
+    expect(legacy.holeDiaMm).toBe(42.9);
+    expect(fixed.holeDiaMm).toBe(41.3);
+  });
+
+  test("stainless design pressure uses Group 2.2 when corrected", () => {
+    const legacy = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "SS" });
+    const fixed = calculateItem({ ...DEFAULT_SINGLE_ITEM, material: "SS" }, { useMaterialPressureGroup: true });
+    expect(legacy.designPressureMPa).toBe(5.1);
+    expect(legacy.pressureGroup).toBe("1.1");
+    expect(fixed.designPressureMPa).toBe(4.96);
+    expect(fixed.pressureGroup).toBe("2.2");
+  });
+
+  test("audit impact totals shown in the app are stable", () => {
+    expect(roundTo(calculateBom(SAMPLE_BOM, fixedCalcOnly).totals.totalWeightKg, 1)).toBe(28611.1);
+    expect(roundTo(calculateBom(SAMPLE_BOM, fullFix).totals.totalWeightKg, 1)).toBe(28249.7);
+  });
+});
+
+describe("input validation", () => {
+  test.each([
+    [{ designType: "Standard", size: 25 }, "No standard table"],
+    [{ designType: "Standard", size: 36, class: 1500, series: "Series A" }, "No ASME B16.47"],
+    [{ designType: "Standard", size: 50, class: 900, series: "Series B" }, "No ASME B16.47"],
+    [{ designType: "Standard", size: 72, class: 600, series: "Series A" }, "No AWWA C207"],
+    [{ designType: "Non-Standard", size: 100, class: 300 }, "Non-standard ID"],
+  ])("rejects unsupported combination %o", (patch, messagePart) => {
+    const input = {
+      designType: "Standard",
+      size: 12,
+      class: 300,
+      facing: "RF",
+      series: "Series A",
+      material: "CS",
+      jointConfig: "pair",
+      jointQty: 1,
+      ...patch,
+    };
+    expect(() => calculateItem(input)).toThrow(FlangeCalcError);
+    expect(() => calculateItem(input)).toThrow(messagePart);
+  });
+
+  test("rejects non-positive or fractional joint quantity", () => {
+    expect(() => calculateItem({ ...singleInput, jointQty: 0 })).toThrow("Joint quantity");
+    expect(() => calculateItem({ ...singleInput, jointQty: 1.5 })).toThrow("Joint quantity");
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "name": "kfa-flange-suite",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Web-based flange and fastener selection calculator, multi-line BOM, standard data browser and calculation audit based on workbook KFA R.01.",
+  "scripts": {
+    "start": "bun run server.ts",
+    "dev": "bun run server.ts",
+    "test": "bun test",
+    "check": "bun test"
+  }
+}

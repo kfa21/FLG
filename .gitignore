@@ -1,0 +1,13 @@
+# Local workspace and attachments
+.cloud-attachments/
+.freebuff/
+
+# Dependencies and local secrets
+node_modules/
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db

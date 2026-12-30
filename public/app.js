@@ -2,6 +2,9 @@ import {
   AWWA_CLASSES,
   CLASSES,
   CLASS_OPTIONS,
+  DEFAULT_DESIGN_TEMP_C,
+  MAX_DESIGN_TEMP_C,
+  MIN_DESIGN_TEMP_C,
   DESIGN_TYPES,
   FACINGS,
   JOINT_CONFIGS,
@@ -285,7 +288,16 @@ function calculatorHtml() {
               </div>
             </div>
 
-            <div class="field full">
+            <div class="field">
+              <label for="singleTemp">Design temperature <span class="tag">ASME °C</span></label>
+              <div class="input-suffix">
+                <input class="control" id="singleTemp" name="designTempC" type="number" inputmode="decimal" min="${MIN_DESIGN_TEMP_C}" max="${MAX_DESIGN_TEMP_C}" step="1" value="${esc(s.designTempC ?? DEFAULT_DESIGN_TEMP_C)}" />
+                <span>°C</span>
+              </div>
+              <span class="field-hint">${isAwwa ? "AWWA class limits do not vary with temperature." : `ASME B16.5 range ${MIN_DESIGN_TEMP_C} to ${MAX_DESIGN_TEMP_C} °C. 38 °C gives the highest rating.`}</span>
+            </div>
+
+            <div class="field">
               <label for="singleJoint">Joint configuration <span class="tag">Stack-up</span></label>
               <div class="select-wrap">
                 <select id="singleJoint" name="jointConfig">${optionsHtml(JOINT_CONFIGS, s.jointConfig, jointLabel)}</select>
@@ -302,7 +314,7 @@ function calculatorHtml() {
           </div>
           <div class="form-note">
             <span>${ICON.info}</span>
-            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, SS316 Group 2.2 pressure ratings and 7930 kg/m³ fasteners, ASME B16.5 hole clearance, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
+            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, ASME B16.5 pressure ratings at the design temperature (default 38 °C), SS316 Group 2.2 and 7930 kg/m³ fasteners, ASME B16.5 hole clearance, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
           </div>
         </form>
       </div>
@@ -380,6 +392,8 @@ function resultHtml(r) {
             <table class="metric-table">
               <tbody>
                 <tr><td>Applicable design standard</td><td class="val">${esc(r.applicableStandard)}</td><td class="unit">—</td></tr>
+                <tr><td>Design temperature</td><td class="val">${trimNum(r.designTempC, 1)}</td><td class="unit">°C</td></tr>
+                <tr><td>Pressure rating basis</td><td class="val">${esc(r.pressureRatingBasis)}</td><td class="unit">—</td></tr>
                 <tr><td>Design pressure equivalent</td><td class="val">${trimNum(r.designPressureMPa, 2)}</td><td class="unit">MPa</td></tr>
                 <tr><td>Material density</td><td class="val">${fmt(r.densityKgM3, 0)}</td><td class="unit">kg/m³</td></tr>
                 <tr><td>Allowable bolt stress (Sa)</td><td class="val">${fmt(r.boltAllowableMPa, 1)}</td><td class="unit">MPa</td></tr>
@@ -416,6 +430,14 @@ function resultHtml(r) {
             </table>
           </div>
         </div>
+        <div class="form-note" style="margin:14px 20px 18px">
+          <span>${ICON.info}</span>
+          <span>${
+            r.isAwwa
+              ? "AWWA C207 uses its class working-pressure limit. Design temperature does not change this limit."
+              : `ASME B16.5 ratings apply from ${MIN_DESIGN_TEMP_C} to ${MAX_DESIGN_TEMP_C} °C. ${DEFAULT_DESIGN_TEMP_C} °C is the top of the first row and gives the highest rating. At ${trimNum(r.designTempC, 1)} °C, Group ${esc(r.pressureGroup)} Class ${esc(r.designClass)} is rated ${trimNum(r.designPressureMPa, 2)} MPa versus ${trimNum(r.ratingAt38MPa, 2)} MPa at 38 °C. Standard flange OD, BCD, thickness and bolting stay fixed; standard blind cover thickness and non-standard geometry and weight follow this pressure.`
+          }</span>
+        </div>
       </section>
 
       ${
@@ -448,6 +470,7 @@ function readSingleForm(form) {
     facing: fd.get("facing") || "RF",
     series: fd.get("series") || state.single.series || "Series A",
     material: fd.get("material") || "CS",
+    designTempC: fd.get("designTempC") === "" || fd.get("designTempC") === null ? "" : Number(fd.get("designTempC")),
     jointConfig: fd.get("jointConfig") || "pair",
   };
 }
@@ -547,7 +570,7 @@ function bomHtml() {
             <tr>
               <th rowspan="2" class="col-item">#</th>
               <th rowspan="2" class="col-tag">Tag / nozzle</th>
-              <th colspan="8" class="group-start">Joint inputs</th>
+              <th colspan="9" class="group-start">Joint inputs</th>
               <th colspan="3" class="group-start">Selection</th>
               <th colspan="10" class="group-start">Dimensions &amp; bolting</th>
               <th colspan="3" class="group-start">Bolting checks</th>
@@ -562,6 +585,7 @@ function bomHtml() {
               <th>Facing</th>
               <th>Series</th>
               <th>Material</th>
+              <th>Temp °C</th>
               <th>Joint configuration</th>
               <th>Applicable standard</th>
               <th>Press. MPa</th>
@@ -591,7 +615,7 @@ function bomHtml() {
             <tr>
               <td colspan="2" class="foot-label">GRAND TOTAL · ${state.bom.length} lines</td>
               <td class="foot-num">${totals.jointQty}</td>
-              <td colspan="7">${calc.invalidCount ? `${calc.invalidCount} line(s) need input` : "All lines calculated"}</td>
+              <td colspan="8">${calc.invalidCount ? `${calc.invalidCount} line(s) need input` : "All lines calculated"}</td>
               <td colspan="3"></td>
               <td colspan="3"></td>
               <td class="foot-num">${totals.totalStuds.toLocaleString("en-US")}</td>
@@ -608,7 +632,7 @@ function bomHtml() {
       </div>
 
       <div class="bom-footnote">
-        <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header.</span>
+        <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header. Temp is the design temperature in °C (ASME B16.5 range −29 to 538 °C; default 38 °C). AWWA C207 class limits do not vary with temperature.</span>
         <span>ASME B16.47-2025 and AWWA C207-18 rows are verified. Wrench check assumes a heavy-hex nut width across flats of 1.6 × stud diameter and a 12.7 mm minimum adjacent gap. Assembly torque uses T = K × F × d with K = 0.20 and F = bolt allowable stress × tensile stress area; confirm with the project bolting procedure.</span>
       </div>
     </section>
@@ -646,6 +670,7 @@ function bomRowHtml(line) {
     <td class="input-cell">
       <select class="cell-select w-material" data-index="${i}" data-field="material" aria-label="Material for line ${i + 1}">${optionsHtml(Object.keys(MATERIALS), line.material, materialLabel)}</select>
     </td>
+    <td class="input-cell"><input class="cell-input w-temp" data-index="${i}" data-field="designTempC" type="number" min="${MIN_DESIGN_TEMP_C}" max="${MAX_DESIGN_TEMP_C}" step="1" value="${esc(line.designTempC ?? DEFAULT_DESIGN_TEMP_C)}" aria-label="Design temperature in degrees C for line ${i + 1}" /></td>
     <td class="input-cell">
       <select class="cell-select w-joint" data-index="${i}" data-field="jointConfig" aria-label="Joint configuration for line ${i + 1}">${optionsHtml(JOINT_CONFIGS, line.jointConfig, jointLabel)}</select>
     </td>`;
@@ -732,7 +757,7 @@ function handleBomChange(event) {
   const field = el.dataset.field;
   if (!Number.isInteger(index) || !state.bom[index]) return;
   let value = el.value;
-  if (field === "jointQty" || field === "size") value = value === "" ? "" : Number(value);
+  if (field === "jointQty" || field === "size" || field === "designTempC") value = value === "" ? "" : Number(value);
   else if (field === "class") value = parseClassValue(value);
   state.bom[index][field] = value;
   saveBom();
@@ -819,6 +844,7 @@ function openQaDialog(index) {
           ? `<div class="flag-note medium"><span class="flag-dot"></span><div><strong>Recommendation.</strong> ${esc(r.recommendation)}</div></div>`
           : ""
       }
+      <div class="flag-note info"><span class="flag-dot"></span><div><strong>Rating basis.</strong> ${esc(r.pressureRatingBasis)}. Design pressure ${trimNum(r.designPressureMPa, 2)} MPa. Standard flange dimensions do not change with temperature; standard blind cover thickness and non-standard geometry and weight follow this pressure.</div></div>
       <div class="flag-note info"><span class="flag-dot"></span><div><strong>Torque basis.</strong> T = K × F × d; K = ${r.nutFactorK}; As = ${fmt(r.tensileStressAreaMm2, 1)} mm²; target preload = ${fmt(r.targetPreloadKN, 1)} kN. Use a calibrated torque wrench and confirm K for the actual lubricant.</div></div>
       <p class="toolbar-note">${high} high · ${medium} medium · ${r.flags.length - high - medium} info note(s). See Audit &amp; QA for the full review.</p>
       <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Close</button></div>
@@ -845,6 +871,7 @@ function addBomLine() {
     facing: "RF",
     series: "Series A",
     material: "CS",
+    designTempC: 38,
     jointConfig: "pair",
   });
   saveBom();
@@ -863,7 +890,7 @@ function exportBomCsv() {
   const calc = calculateBom(state.bom);
   const headers = [
     "Item #", "Tag / Nozzle", "Joint Qty", "Design Type", "Size", "Class", "Facing", "Series", "Material",
-    "Joint Configuration", "Applicable Standard", "Design Pressure (MPa)", "Bore / Reference (mm)",
+    "Design Temp (°C)", "Joint Configuration", "Applicable Standard", "Design Pressure (MPa)", "Pressure Rating Basis", "Bore / Reference (mm)",
     "Stud Dia (in)", "Hole Dia (mm)", "Stud Qty / Joint", "Total Studs", "Total Nuts", "Flange OD (mm)",
     "BCD (mm)", "Flange Thk (mm)", "Cover / TS Thk (mm)", "Stud Length (mm)",
     "Bolt Pitch (mm)", "Adjacent Nut Gap (mm)", "Radial Wrench Clearance (mm)", "Hole Edge Distance (mm)",
@@ -873,14 +900,14 @@ function exportBomCsv() {
   ];
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows = calc.lines.map((line) => {
-    const base = [line.index + 1, line.tag, line.jointQty, line.designType, line.size, line.class, line.facing, line.series, MATERIALS[line.material]?.label || line.material, jointLabel(line.jointConfig)];
+    const base = [line.index + 1, line.tag, line.jointQty, line.designType, line.size, line.class, line.facing, line.series, MATERIALS[line.material]?.label || line.material, line.designTempC ?? DEFAULT_DESIGN_TEMP_C, jointLabel(line.jointConfig)];
     if (!line.ok) {
       return [...base, `ERROR: ${line.error}`, ...Array(headers.length - base.length - 1).fill("")];
     }
     const r = line.result;
     const pitch = r.boltPitchCheck;
     return [
-      ...base, r.applicableStandard, r.designPressureMPa, r.boreIdMm, r.studDiaIn, r.holeDiaMm, r.studQty,
+      ...base, r.applicableStandard, r.designPressureMPa, r.pressureRatingBasis, r.boreIdMm, r.studDiaIn, r.holeDiaMm, r.studQty,
       r.totalStuds, r.totalNuts, r.flangeOdMm, r.bcdMm, r.flangeThkMm, r.coverThkMm, r.studLengthMm,
       pitch.pitchMm, pitch.adjacentClearanceMm, pitch.radialWrenchClearanceMm, pitch.edgeDistanceMm,
       pitch.ok ? "PASS" : "CHECK", r.assemblyTorqueNm, r.nutFactorK, r.tensileStressAreaMm2, r.targetPreloadKN,
@@ -1114,7 +1141,7 @@ const FINDINGS = [
       "V-201 at 1.90 MPa: flange thickness 198 → 195 mm, cover 177 → 175 mm, stud length 482 → 477 mm",
       "With the 7930 kg/m³ fastener fix (before the hole rule): sample total 28,604.3 → 28,464.3 kg",
     ],
-    rec: "Keep Group 2.2 for SS316. Add design temperature and the other material groups in a later revision.",
+    rec: "Keep Group 2.2 for SS316. Design temperature is now supported; add the other B16.5 material groups in a later revision.",
   },
   {
     severity: "info",
@@ -1127,6 +1154,19 @@ const FINDINGS = [
       "V-201 fastener / joint: 604.03 → 610.19 kg with Group 2.2; density adds 6.8 kg to the sample total",
     ],
     rec: "Keep actual material density for studs and nuts. Add separate density fields if stud and nut grades differ.",
+  },
+  {
+    severity: "info",
+    title: "Added: design temperature input and ASME B16.5 rating lookup",
+    text: "Every Quick Calculator item and BOM line now has a design temperature input in °C. ASME B16.5 pressure ratings follow the material group (1.1 carbon steel or 2.2 SS316) and the temperature table from −29 to 538 °C. Linear interpolation is allowed between table steps; extrapolation is not allowed. The sample uses 38 °C, so sample results do not change. AWWA C207 uses its class working-pressure limit and does not change with temperature.",
+    evidence: [
+      "38 °C is the top of the −29 to 38 °C row and gives the highest rating: Group 1.1 Class 300 5.10 MPa; Group 2.2 Class 300 4.96 MPa",
+      "Group 1.1 Class 300: 4.66 MPa at 100 °C; 4.38 at 200 °C; 3.98 at 300 °C; 2.88 at 425 °C; 1.18 at 500 °C; 0.59 at 538 °C",
+      "Group 2.2 Class 300: 4.22 MPa at 100 °C; 3.57 at 200 °C; 3.16 at 300 °C; 2.91 at 425 °C; 2.82 at 500 °C; 2.52 at 538 °C",
+      "At 200 °C, HX-101 Body Girth drops from 4,381.7 to 4,049.5 kg; a standard pair keeps its lookup weight, but a standard blind cover gets thinner and lighter",
+      "Sample total stays 28,249.7 kg at 38 °C; high temperature lowers the displayed rating, and non-standard thickness and weight follow it",
+    ],
+    rec: "Use the expected metal temperature for design. Confirm the project edition of ASME B16.5. Check corrosion and carbon-steel graphitisation above about 425 °C, and add the other material groups before final issue.",
   },
   {
     severity: "info",
@@ -1279,6 +1319,7 @@ function auditHtml() {
     { cls: "", svg: STAT_ICON.check, text: `${b1647Count} ASME B16.47 rows match ASME B16.47-2025 tables 32–42 and General Note (h); all 132 are locked by reference regression tests.` },
     { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
     { cls: "", svg: STAT_ICON.check, text: "SS316 rows use ASME B16.5 Group 2.2 pressure ratings and 7930 kg/m³ for studs and nuts." },
+    { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 ratings follow the design temperature from −29 to 538 °C. The sample uses 38 °C, the highest rating row." },
     { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
     { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 rows use +1/8 in hole clearance through 2-1/4 in studs (+1/4 in above); B16.47 and AWWA rows use tabulated hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
@@ -1310,7 +1351,7 @@ function auditHtml() {
       <aside class="audit-side">
         <section class="panel impact-card">
           <h3>Impact on the sample BOM</h3>
-          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, and the ASME B16.5 hole-clearance rule.</p>
+          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, the ASME B16.5 hole-clearance rule, and the 38 °C design temperature basis for all sample lines.</p>
           <table class="impact-table">
             <thead><tr><th>Basis</th><th>Total weight</th><th>Change</th></tr></thead>
             <tbody>
@@ -1333,7 +1374,7 @@ function auditHtml() {
       <p>Actions that remove the most risk for the next revision.</p>
       <div class="improve-grid">
         <div class="improve-item"><span class="num">01</span><h4>Keep data provenance</h4><p>Record the ASME B16.47-2025 and ANSI/AWWA C207-18 sources, verification date and a review signature for each lookup group. Recheck against the licensed copies at each revision.</p></div>
-        <div class="improve-item"><span class="num">02</span><h4>Add design temperature and material groups</h4><p>Extend the rating lookup beyond the current 38 °C basis and the carbon-steel Group 1.1 and SS316 Group 2.2 rows.</p></div>
+        <div class="improve-item"><span class="num">02</span><h4>Add remaining material groups</h4><p>Design temperature lookup is now included for Group 1.1 carbon steel and Group 2.2 SS316. Extend the rating table to the other ASME B16.5 material groups and check the project edition.</p></div>
         <div class="improve-item"><span class="num">03</span><h4>Separate estimate from code design</h4><p>Rename non-standard results “screening estimate”. Issue final custom flanges only after an ASME VIII Appendix 2 / TEMA check.</p></div>
         <div class="improve-item"><span class="num">04</span><h4>Add pipe schedule / actual bore</h4><p>Use the real bore for flange weight and bore checks. Keep NPS × 25.4 only as the standard reference diameter.</p></div>
         <div class="improve-item"><span class="num">05</span><h4>Make allowed values data-driven</h4><p>Build size, class and series lists from the selected standard. Disable combinations with no lookup row and explain why.</p></div>

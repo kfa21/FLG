@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   FlangeCalcError,
+  asmePressureRatingMPa,
   assemblyTorqueForStud,
   awwaClassPressureMPa,
   boltHoleDiameterMm,
@@ -354,6 +355,104 @@ describe("audit corrections", () => {
   test("audit impact totals shown in the app are stable", () => {
     expect(roundTo(calculateBom(SAMPLE_BOM).totals.totalWeightKg, 1)).toBe(28249.7);
     expect(roundTo(calculateBom(SAMPLE_BOM, { correctHoleClearance: false }).totals.totalWeightKg, 1)).toBe(28249.7);
+  });
+});
+
+describe("design temperature lookup", () => {
+  test("ASME B16.5 Group 1.1 ratings follow the temperature table", () => {
+    expect(asmePressureRatingMPa("1.1", 150, 38)).toBe(1.96);
+    expect(asmePressureRatingMPa("1.1", 150, -29)).toBe(1.96);
+    expect(asmePressureRatingMPa("1.1", 150, 50)).toBe(1.92);
+    expect(asmePressureRatingMPa("1.1", 150, 100)).toBe(1.77);
+    expect(asmePressureRatingMPa("1.1", 150, 200)).toBe(1.38);
+    expect(asmePressureRatingMPa("1.1", 150, 300)).toBe(1.02);
+    expect(asmePressureRatingMPa("1.1", 150, 400)).toBe(0.65);
+    expect(asmePressureRatingMPa("1.1", 150, 500)).toBe(0.28);
+    expect(asmePressureRatingMPa("1.1", 150, 538)).toBe(0.14);
+    expect(asmePressureRatingMPa("1.1", 300, 38)).toBe(5.1);
+    expect(asmePressureRatingMPa("1.1", 300, 100)).toBe(4.66);
+    expect(asmePressureRatingMPa("1.1", 300, 200)).toBe(4.38);
+    expect(asmePressureRatingMPa("1.1", 300, 300)).toBe(3.98);
+    expect(asmePressureRatingMPa("1.1", 300, 425)).toBe(2.88);
+    expect(asmePressureRatingMPa("1.1", 300, 500)).toBe(1.18);
+    expect(asmePressureRatingMPa("1.1", 300, 538)).toBe(0.59);
+    expect(asmePressureRatingMPa("1.1", 2500, 538)).toBe(4.92);
+  });
+
+  test("ASME B16.5 Group 2.2 ratings follow the temperature table", () => {
+    expect(asmePressureRatingMPa("2.2", 150, 38)).toBe(1.9);
+    expect(asmePressureRatingMPa("2.2", 150, 100)).toBe(1.62);
+    expect(asmePressureRatingMPa("2.2", 150, 200)).toBe(1.37);
+    expect(asmePressureRatingMPa("2.2", 150, 300)).toBe(1.02);
+    expect(asmePressureRatingMPa("2.2", 150, 400)).toBe(0.65);
+    expect(asmePressureRatingMPa("2.2", 150, 500)).toBe(0.28);
+    expect(asmePressureRatingMPa("2.2", 150, 538)).toBe(0.14);
+    expect(asmePressureRatingMPa("2.2", 300, 38)).toBe(4.96);
+    expect(asmePressureRatingMPa("2.2", 300, 100)).toBe(4.22);
+    expect(asmePressureRatingMPa("2.2", 300, 200)).toBe(3.57);
+    expect(asmePressureRatingMPa("2.2", 300, 300)).toBe(3.16);
+    expect(asmePressureRatingMPa("2.2", 300, 425)).toBe(2.91);
+    expect(asmePressureRatingMPa("2.2", 300, 500)).toBe(2.82);
+    expect(asmePressureRatingMPa("2.2", 300, 538)).toBe(2.52);
+    expect(asmePressureRatingMPa("2.2", 2500, 538)).toBe(20.89);
+  });
+
+  test("temperature lookup interpolates between table steps and does not extrapolate", () => {
+    expect(asmePressureRatingMPa("1.1", 300, 75)).toBe(4.84);
+    expect(asmePressureRatingMPa("2.2", 300, 75)).toBe(4.52);
+    expect(asmePressureRatingMPa("1.1", 300, 600)).toBeUndefined();
+    expect(asmePressureRatingMPa("2.2", 300, -40)).toBeUndefined();
+  });
+
+  test("default 38 C basis preserves sample ratings and totals", () => {
+    const calc = calculateBom(SAMPLE_BOM);
+    expect(calc.totals.totalWeightKg).toBe(28249.7);
+    for (const line of calc.lines) {
+      expect(line.result.designTempC).toBe(38);
+      expect(line.result.flags.some((flag) => flag.code === "design-temperature")).toBe(false);
+    }
+    expect(calc.lines[0].result.designPressureMPa).toBe(5.1);
+    expect(calc.lines[7].result.designPressureMPa).toBe(41.37);
+    expect(calc.lines[8].result.designPressureMPa).toBe(5.1);
+    const { designTempC, ...oldLine } = SAMPLE_BOM[8];
+    expect(designTempC).toBe(38);
+    expect(calculateItem(oldLine).designPressureMPa).toBe(5.1);
+  });
+
+  test("design temperature changes the rating and pressure-driven geometry", () => {
+    const hotPair = calculateItem({ ...SAMPLE_BOM[0], designTempC: 200 });
+    expect(hotPair.designTempC).toBe(200);
+    expect(hotPair.designPressureMPa).toBe(4.38);
+    expect(hotPair.ratingAt38MPa).toBe(5.1);
+    expect(hotPair.pressureRatingBasis).toBe("ASME B16.5 Group 1.1 at 200 °C");
+    expect(hotPair.totalWeightKg).toBe(269.3);
+    expect(hotPair.flags.some((flag) => flag.code === "design-temperature")).toBe(true);
+
+    const hotBlind = calculateItem({ ...singleInput, designTempC: 100 });
+    expect(hotBlind.designPressureMPa).toBe(4.66);
+    expect(hotBlind.coverThkMm).toBe(66);
+    expect(hotBlind.totalWeightKg).toBe(621.3);
+
+    const hotCustom = calculateItem({ ...SAMPLE_BOM[8], designTempC: 200 });
+    expect(hotCustom.designPressureMPa).toBe(4.38);
+    expect(hotCustom.flangeThkMm).toBe(156);
+    expect(hotCustom.studQty).toBe(84);
+    expect(hotCustom.studLengthMm).toBe(555);
+    expect(hotCustom.totalWeightKg).toBe(4049.5);
+
+    const awwa = calculateItem({
+      designType: "Standard", size: 24, class: "E", facing: "FF", series: "Series A",
+      material: "CS", designTempC: 200, jointConfig: "pair", jointQty: 1,
+    });
+    expect(awwa.designPressureMPa).toBe(1.896);
+    expect(awwa.pressureRatingBasis).toBe("AWWA C207 Class E working limit");
+    expect(awwa.flags.some((flag) => flag.code === "design-temperature")).toBe(false);
+  });
+
+  test("rejects design temperatures outside the ASME B16.5 range", () => {
+    expect(() => calculateItem({ ...singleInput, designTempC: 600 })).toThrow("ASME B16.5 ratings cover -29 to 538 °C");
+    expect(() => calculateItem({ ...singleInput, designTempC: -40 })).toThrow("ASME B16.5 ratings cover -29 to 538 °C");
+    expect(() => calculateItem({ ...singleInput, designTempC: "hot" })).toThrow("Enter a design temperature");
   });
 });
 

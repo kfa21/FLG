@@ -12,7 +12,7 @@ The attached workbook was supplied as extracted sheet values. The original VBA/J
 4. verification of all 132 ASME B16.47 Series A/B rows against ASME B16.47-2025 SI tables 32, 33, 35, 36, 38, 39, 41 and 42, cross-checked against the U.S. customary tables;
 5. verification of all 108 AWWA C207 rows against ANSI/AWWA C207-18 Tables 2, 3 and 4, cross-checked against the U.S. customary dimensions;
 6. spot checks of the remaining ASME B16.5 lookup data and pressure ratings;
-7. direct checks of the non-standard stack-up, material logic, bolt-hole clearance, bolt pitch/wrench clearance and assembly torque.
+7. direct checks of the non-standard stack-up, material logic, ASME B16.5 design-temperature ratings, bolt-hole clearance, bolt pitch/wrench clearance and assembly torque.
 
 All 349 lookup rows, 12 BOM lines and the single-item example were checked. The ASME B16.47 rows were verified row by row from a public copy of ASME B16.47-2025, and the AWWA C207 rows from a public copy of ANSI/AWWA C207-18. The B16.5 rows remain workbook imports checked by geometry rules and spot checks, not by a full licensed-data review.
 
@@ -35,7 +35,7 @@ The engine in `src/calc.js` reproduces the workbook arithmetic within its displa
 | Grand total nuts | 1,128 | 1,112 | Changed by verified data |
 | Grand total weight | 25,877.3 kg | 28,249.7 kg | Changed by verified data, blind fix, SS316 fixes and hole rule |
 
-Rounding details kept for workbook parity: each weight component is rounded before summing; fastener mass is rounded to 0.01 kg and flange/cover mass to 0.01 kg before presenting flange + cover to 0.1 kg; line total = `(rounded fastener + rounded flange/cover) × joint qty`; `π = 3.1416` reproduces the last 0.1 kg on V-201. The nut mass is equivalent to `1.55 × d³` cubic inches of material.
+Rounding details kept for workbook parity: each weight component is rounded before summing; fastener mass is rounded to 0.01 kg and flange/cover mass to 0.01 kg before presenting flange + cover to 0.1 kg; line total = `(rounded fastener + rounded flange/cover) × joint qty`; `π = 3.1416` reproduces the last 0.1 kg on V-201. The nut mass is equivalent to `1.55 × d³` cubic inches of material. All sample lines use the default design temperature of 38 °C.
 
 **Conclusion:** the workbook arithmetic is internally consistent. The verified B16.47 data changes N5, N6 and V-202, the ASME hole rule changes the hole geometry of N1–N4 and the non-standard lines, the blind-cover fix changes HX-101 Channel Cover, and the SS316 Group 2.2 + 7930 kg/m³ fixes change N8 and V-201. Several other engineering rules and data limits still need correction.
 
@@ -146,7 +146,7 @@ The workbook took all design pressures from ASME B16.5 Group 1.1 at 38 °C (A105
 
 **Affected sample lines:** N6, N8 and V-201. For standard lines the lookup geometry is fixed, so the reported rating changes and the bolt torque uses the SS316 allowable stress. For V-201 the lower 1.90 MPa rating reduces flange thickness from 198 to 195 mm and cover thickness from 177 to 175 mm; bolt count stays 76. Group 2.2 alone keeps OD/BCD at 3,044 / 2,932 mm; the ASME hole rule later gives 3,037 / 2,928 mm. On the old blind-fix basis alone, the pressure-rating fix changes the sample total by −146.8 kg.
 
-**Recommendation:** keep Group 2.2 for SS316. Add design temperature and the other B16.5 material groups in a later revision.
+**Recommendation:** keep Group 2.2 for SS316. Design temperature is now supported; add the other B16.5 material groups in a later revision.
 
 References: <https://teshigroup.com/dimensional-standards/asme-b16-5-pressure-temperature-ratings>, <https://pipedata.org/reference/pressure-temperature-ratings/group-2-2>
 
@@ -180,7 +180,36 @@ The hole rule removes **214.6 kg** from the sample total: **28,464.3 → 28,249.
 
 **Recommendation:** keep the ASME clearance rule for computed holes. Use the tabulated hole diameter for every standard row, and flag special clearances separately.
 
-## 8. Remaining findings
+## 8. Design temperature lookup and the 38 °C basis
+
+ASME B16.5 ratings depend on material group and metal temperature. The app now takes a design temperature in °C on the Quick Calculator and on each BOM line. The allowed range is **−29 to 538 °C**. Groups are 1.1 for A105 carbon steel and 2.2 for SS316 / F316. Table steps are 38, 50, 100, 150, 200, 250, 300, 325, 350, 375, 400, 425, 450, 475, 500 and 538 °C. Linear interpolation is allowed between steps. Extrapolation below −29 °C or above 538 °C stops the calculation. AWWA C207 uses class working limits and does not change with this temperature input.
+
+The table is from the ASME B16.5 metric ratings (2013–2020 editions) as compiled by Teshi Group: <https://teshigroup.com/dimensional-standards/asme-b16-5-pressure-temperature-ratings>. Confirm the project edition and material group before issue.
+
+### How the current 38 °C basis affects results
+
+All sample lines still use **38 °C**. This value is the top of the first rating row, **−29 to 38 °C**, and gives the highest rating for the group and class. It is not a hot-service rating. A line left at 38 °C is evaluated at the maximum permissible pressure; when the real metal temperature is higher, the permitted pressure is lower:
+
+| Group / class | 38 °C | 100 °C | 200 °C | 300 °C | 425 °C | 500 °C | 538 °C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.1 carbon steel, Class 150 | 1.96 MPa | 1.77 | 1.38 | 1.02 | 0.55 | 0.28 | 0.14 |
+| 1.1 carbon steel, Class 300 | 5.10 MPa | 4.66 | 4.38 | 3.98 | 2.88 | 1.18 | 0.59 |
+| 2.2 SS316, Class 150 | 1.90 MPa | 1.62 | 1.37 | 1.02 | 0.55 | 0.28 | 0.14 |
+| 2.2 SS316, Class 300 | 4.96 MPa | 4.22 | 3.57 | 3.16 | 2.91 | 2.82 | 2.52 |
+
+For Group 1.1 Class 300, the rating at 200 °C is 14.1% below the 38 °C value, at 500 °C it is 76.9% below, and at 538 °C it is 88.4% below. For Group 2.2 Class 300 the reductions are 28.0%, 43.1% and 49.2%. Carbon steel also has a graphitisation concern above about 425 °C.
+
+What changes when the temperature changes:
+
+- **Standard ASME B16.5 rows:** OD, BCD, flange thickness, bolt size, bolt count, hole diameter and stud length stay at the lookup values. The reported rating changes. A standard blind cover uses the pressure-dependent cover formula, so its thickness and weight fall as the rating falls. A standard flange pair keeps the same weight.
+- **Sample single item (NPS 24 Class 300 blind, Group 1.1):** at 38 °C the rating is 5.10 MPa, cover 69 mm and total 636.8 kg. At 100 °C the rating is 4.66 MPa, cover 66 mm and total 621.3 kg. At 500 °C the rating is 1.18 MPa, cover 38 mm and total 477.1 kg.
+- **Non-standard estimates:** the rating drives stud size, flange thickness, cover thickness, stud count, hole, BCD, OD, stud length and all weights. HX-101 Body Girth at 200 °C gives 4.38 MPa, flange thickness 156 mm (from 168), 84 studs (from 92), stud length 555 mm (from 591) and total 4,049.5 kg (from 4,381.7 kg). At 500 °C it falls to 2,261.7 kg.
+- **AWWA C207 rows:** pressure stays at the class working limit and does not change with temperature.
+- **Sample total:** stays **28,249.7 kg** because all sample lines are at 38 °C.
+
+The current app shows the rating and uses it for cover and non-standard geometry; it does not compare the rating with a separate user design pressure. Before final issue, enter the expected metal temperature and confirm the project rating basis.
+
+## 9. Remaining findings
 
 ### F-01 — MEDIUM — "Bore ID" for standard sizes is the pipe outside diameter
 
@@ -220,7 +249,7 @@ The label "ASME Sec VIII / TEMA" implies a code flange design. The workbook actu
 
 **Recommendation:** keep this page for sizing studies. For final design, run ASME VIII Appendix 2 / TEMA calculations in a qualified tool and record the assumptions (design pressure, design temperature, corrosion allowance, gasket dimensions, allowable stresses, tube layout).
 
-## 9. Impact on the sample BOM
+## 10. Impact on the sample BOM
 
 The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, and the ASME B16.5 hole-clearance rule. Figures come from the app's regression tests.
 
@@ -231,10 +260,10 @@ The current default includes verified B16.47 data, the one-flange blind-cover st
 
 The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,933.4 kg). N5 rises by 376.8 kg and N6 falls by 303.8 kg before the SS316 corrections. The blind-cover fix removes **279.4 kg**. The SS316 Group 2.2 and density fixes remove **140.0 kg net** (pressure geometry −146.8 kg, density +6.8 kg). The ASME hole rule removes **214.6 kg** from the non-standard geometry. Together they give **+2,372.4 kg** vs workbook R.01.
 
-## 10. Suggested improvements
+## 11. Suggested improvements
 
 1. **Keep data provenance.** Record the ASME B16.47-2025 source, verification date and a review signature per data group. Recheck against the licensed edition at each revision.
-2. **Add design temperature and material groups.** Extend the B16.5 rating lookup beyond the current 38 °C basis and the carbon-steel Group 1.1 and SS316 Group 2.2 rows. Include the flange material grade and bolting grade.
+2. **Add remaining material groups.** Design temperature lookup is now included for Group 1.1 carbon steel and Group 2.2 SS316 from −29 to 538 °C. Extend the rating table to the other ASME B16.5 material groups, the flange material grade and bolting grade, and confirm the project edition.
 3. **Separate "estimate" from "code design".** Rename non-standard outputs as screening estimates. Issue final custom flanges only with an ASME VIII Appendix 2 / TEMA calculation.
 4. **Add pipe schedule or actual bore.** Use real bore for flange weight and bore checks. Keep NPS × 25.4 as a reference diameter only.
 5. **Make inputs data-driven.** Size, class and series lists should come from the selected standard; disable combinations without lookup rows and show why.
@@ -242,10 +271,10 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 7. **Keep regression anchors.** Retain the single example, the N7 workbook line, the N1–N4 weight parity and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, the 132-row B16.47 reference fixture and the 108-row AWWA C207 reference fixture. Add at least one anchor per remaining lookup family and a review signature per data revision.
 8. **Version exports.** Add calculation basis, revision, date and QA flag summary to CSV/print output so downstream users know which data and rules were used.
 
-## 11. What the web app does with these findings
+## 12. What the web app does with these findings
 
-- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). N7 matches every workbook R.01 column. Single-item weights and N1–N4 weights match the workbook, while the B16.5 holes use the ASME rule. N5, N6, N8, V-202 and the non-standard lines use the corrected rules.
-- The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes, ASME hole rule and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenario.
+- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 temperature-dependent ratings (sample at 38 °C), Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). N7 matches every workbook R.01 column. Single-item weights and N1–N4 weights match the workbook, while the B16.5 holes use the ASME rule. N5, N6, N8, V-202 and the non-standard lines use the corrected rules.
+- The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes, design temperature lookup, ASME hole rule and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenario.
 - BOM rows show **QA badges**, **bolt pitch / wrench clearance**, **assembly torque (N·m)** and **recommendation** columns. Verified B16.47 and AWWA rows and corrected blind covers no longer show the old high warnings.
 - The **Standard Data** page marks all 132 ASME B16.47 and 108 AWWA C207 rows **Verified** and keeps the 109 B16.5 rows marked **Imported**.
-- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.
+- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the ASME B16.5 pressure-temperature table and interpolation, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.

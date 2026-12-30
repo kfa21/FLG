@@ -1,18 +1,18 @@
 // Workbook: "Selection Summary & BOM", section 3 (12 populated lines, R.01).
 // These are inputs only. Outputs are recalculated by src/calc.js.
 export const SAMPLE_BOM = [
-  { id: "r01", tag: "N1 - Shell Inlet", jointQty: 2, designType: "Standard", size: 12, class: 300, facing: "RF", series: "Series A", material: "CS", jointConfig: "pair" },
-  { id: "r02", tag: "N2 - Shell Outlet", jointQty: 2, designType: "Standard", size: 12, class: 300, facing: "RF", series: "Series A", material: "CS", jointConfig: "pair" },
-  { id: "r03", tag: "N3 - Channel Inlet", jointQty: 1, designType: "Standard", size: 16, class: 600, facing: "RTJ", series: "Series A", material: "CS", jointConfig: "pair" },
-  { id: "r04", tag: "N4 - Manway", jointQty: 1, designType: "Standard", size: 24, class: 150, facing: "RF", series: "Series A", material: "CS", jointConfig: "blind" },
-  { id: "r05", tag: "N5 - Large Header", jointQty: 1, designType: "Standard", size: 36, class: 300, facing: "RF", series: "Series A", material: "CS", jointConfig: "pair" },
-  { id: "r06", tag: "N6 - Pipe Tie-in", jointQty: 2, designType: "Standard", size: 30, class: 150, facing: "RF", series: "Series B", material: "SS", jointConfig: "pair" },
-  { id: "r07", tag: "N7 - HP Vent", jointQty: 4, designType: "Standard", size: 2, class: 1500, facing: "RTJ", series: "Series A", material: "CS", jointConfig: "blind" },
-  { id: "r08", tag: "N8 - HP Drain", jointQty: 2, designType: "Standard", size: 1.5, class: 2500, facing: "RTJ", series: "Series A", material: "SS", jointConfig: "blind" },
-  { id: "r09", tag: "HX-101 Body Girth", jointQty: 1, designType: "Non-Standard", size: 1450, class: 300, facing: "RF", series: "Series A", material: "CS", jointConfig: "tubesheet" },
-  { id: "r10", tag: "HX-101 Channel Cover", jointQty: 1, designType: "Non-Standard", size: 1450, class: 300, facing: "RF", series: "Series A", material: "CS", jointConfig: "blind" },
-  { id: "r11", tag: "V-201 Top Body Flange", jointQty: 1, designType: "Non-Standard", size: 2800, class: 150, facing: "RF", series: "Series A", material: "SS", jointConfig: "blind" },
-  { id: "r12", tag: "V-202 HP Reactor Girth", jointQty: 1, designType: "Standard", size: 58, class: 600, facing: "RTJ", series: "Series A", material: "CS", jointConfig: "pair" },
+  { id: "r01", tag: "N1 - Shell Inlet", jointQty: 2, designType: "Standard", size: 12, class: 300, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "pair" },
+  { id: "r02", tag: "N2 - Shell Outlet", jointQty: 2, designType: "Standard", size: 12, class: 300, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "pair" },
+  { id: "r03", tag: "N3 - Channel Inlet", jointQty: 1, designType: "Standard", size: 16, class: 600, facing: "RTJ", series: "Series A", material: "CS", designTempC: 38, jointConfig: "pair" },
+  { id: "r04", tag: "N4 - Manway", jointQty: 1, designType: "Standard", size: 24, class: 150, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "blind" },
+  { id: "r05", tag: "N5 - Large Header", jointQty: 1, designType: "Standard", size: 36, class: 300, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "pair" },
+  { id: "r06", tag: "N6 - Pipe Tie-in", jointQty: 2, designType: "Standard", size: 30, class: 150, facing: "RF", series: "Series B", material: "SS", designTempC: 38, jointConfig: "pair" },
+  { id: "r07", tag: "N7 - HP Vent", jointQty: 4, designType: "Standard", size: 2, class: 1500, facing: "RTJ", series: "Series A", material: "CS", designTempC: 38, jointConfig: "blind" },
+  { id: "r08", tag: "N8 - HP Drain", jointQty: 2, designType: "Standard", size: 1.5, class: 2500, facing: "RTJ", series: "Series A", material: "SS", designTempC: 38, jointConfig: "blind" },
+  { id: "r09", tag: "HX-101 Body Girth", jointQty: 1, designType: "Non-Standard", size: 1450, class: 300, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "tubesheet" },
+  { id: "r10", tag: "HX-101 Channel Cover", jointQty: 1, designType: "Non-Standard", size: 1450, class: 300, facing: "RF", series: "Series A", material: "CS", designTempC: 38, jointConfig: "blind" },
+  { id: "r11", tag: "V-201 Top Body Flange", jointQty: 1, designType: "Non-Standard", size: 2800, class: 150, facing: "RF", series: "Series A", material: "SS", designTempC: 38, jointConfig: "blind" },
+  { id: "r12", tag: "V-202 HP Reactor Girth", jointQty: 1, designType: "Standard", size: 58, class: 600, facing: "RTJ", series: "Series A", material: "CS", designTempC: 38, jointConfig: "pair" },
 ];
 
 export const DEFAULT_SINGLE_ITEM = {
@@ -22,6 +22,7 @@ export const DEFAULT_SINGLE_ITEM = {
   facing: "FF",
   series: "Series A",
   material: "CS",
+  designTempC: 38,
   jointConfig: "blind",
 };
 

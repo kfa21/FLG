@@ -23,7 +23,7 @@ import {
   SAMPLE_BOM,
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
-  VERIFIED_NONSTD_BLIND_EXPECTED,
+  VERIFIED_NONSTD_EXPECTED,
   VERIFIED_SS_B16_5_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
@@ -302,7 +302,7 @@ function calculatorHtml() {
           </div>
           <div class="form-note">
             <span>${ICON.info}</span>
-            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, SS316 Group 2.2 pressure ratings and 7930 kg/m³ fasteners, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
+            <span>Amber fields are inputs. Results use workbook R.01 arithmetic, verified B16.47-2025 and AWWA C207-18 data, SS316 Group 2.2 pressure ratings and 7930 kg/m³ fasteners, ASME B16.5 hole clearance, a one-flange non-standard blind-cover stack, wrench-clearance screening and estimated assembly torque.</span>
           </div>
         </form>
       </div>
@@ -1087,7 +1087,7 @@ const FINDINGS = [
     evidence: [
       "HX-101 cover: 567 → 399 mm; line total 3,449.2 → 3,353.1 kg",
       "V-201 cover: 680 → 482 mm; line total 12,765.2 → 12,581.9 kg",
-      "Sample BOM: −279.4 kg from this fix; current default total 28,604.3 kg",
+      "Sample BOM: −279.4 kg from this fix; current default 28,249.7 kg after SS316 and hole fixes",
       "HX-101 Body Girth (Flange + Tubesheet + Flange): 591 mm unchanged",
     ],
     rec: "Keep this stack rule. Recheck stud projection and thread engagement for final custom flange designs.",
@@ -1098,7 +1098,7 @@ const FINDINGS = [
     text: "Every BOM line now shows a bolt pitch and wrench clearance check, an estimated assembly torque per stud, and a recommendation when the check needs action. The check uses a heavy-hex nut width across flats of 1.6 × stud diameter, a minimum 12.7 mm (0.5 in) clear gap between adjacent nuts, and 3.2 mm (0.125 in) minimum radial clearance from the nut flat to the flange OD. Torque uses T = K × F × d with K = 0.20 and preload F = bolt allowable stress × tensile stress area (UNC coarse thread).",
     evidence: [
       "Pitch = π × BCD / bolt quantity; adjacent gap = pitch − 1.6d",
-      "Sample HX-101: pitch 53.0 mm, adjacent gap 2.2 mm → CHECK and layout recommendation",
+      "Sample HX-101: pitch 52.8 mm, adjacent gap 2.0 mm → CHECK and layout recommendation",
       "1-1/4 in B7 stud: As ≈ 625 mm², preload ≈ 108 kN, torque ≈ 684 N·m",
       "Sample V-202 3-1/4 in B7 stud: assembly torque ≈ 13,036 N·m",
     ],
@@ -1112,7 +1112,7 @@ const FINDINGS = [
       "CL150: 1.96 → 1.90 MPa (−3.2%); CL300: 5.10 → 4.96 MPa",
       "CL600: 10.21 → 9.93 MPa; CL2500: 42.55 → 41.37 MPa",
       "V-201 at 1.90 MPa: flange thickness 198 → 195 mm, cover 177 → 175 mm, stud length 482 → 477 mm",
-      "With the 7930 kg/m³ fastener fix, sample total: 28,604.3 → 28,464.3 kg",
+      "With the 7930 kg/m³ fastener fix (before the hole rule): sample total 28,604.3 → 28,464.3 kg",
     ],
     rec: "Keep Group 2.2 for SS316. Add design temperature and the other material groups in a later revision.",
   },
@@ -1129,16 +1129,16 @@ const FINDINGS = [
     rec: "Keep actual material density for studs and nuts. Add separate density fields if stud and nut grades differ.",
   },
   {
-    severity: "medium",
-    title: "Bolt-hole clearance is too large above 1 inch",
-    text: "The workbook adds 3/16 in (4.8 mm) to every stud above 1 in. For ASME B16.5, holes are 1/8 in larger than the stud through 2-1/4 in and 1/4 in larger above that. ASME B16.47 tables use +1/8 in for every stud size. Verified B16.47 rows now use the tabulated hole diameter; workbook-basis rows and non-standard estimates still use the old rule. This does not change the workbook weights because bolt holes are not deducted.",
+    severity: "info",
+    title: "Resolved: bolt-hole clearance follows ASME B16.5 by default",
+    text: "Computed bolt holes now use ASME B16.5 clearance: +1/8 in through 2-1/4 in studs and +1/4 in above that. This applies to the ASME B16.5 rows and the non-standard estimates. ASME B16.47 and AWWA C207 rows keep their tabulated hole diameters. The old hole-clearance flag is removed. Standard B16.5 weights stay the same because bolt holes are not deducted from flange volume.",
     evidence: [
-      "1-1/8 in: 33.4 vs 31.8 mm",
-      "1-1/2 in: 42.9 vs 41.3 mm",
-      "B16.47 NPS 36 CL300: 55.6 vs 54.0 mm",
-      "B16.47 NPS 58 CL600: 92.1 vs 85.7 mm",
+      "B16.5 N1/N2/N8 (1-1/8 in): 33.4 → 31.8 mm; N3 (1-1/2 in): 42.9 → 41.3 mm; N4 (1-1/4 in): 36.6 → 35.0 mm",
+      "Single example: hole 42.9 → 41.3 mm; weight stays 636.8 kg",
+      "Non-standard geometry: HX-101 hole 36.6 → 35.0 mm and OD 1636 → 1629 mm; V-201 hole 49.3 → 47.7 mm and OD 3044 → 3037 mm",
+      "Line totals: HX body 4,453.5 → 4,381.7 kg; HX cover 3,353.1 → 3,308.4 kg; V-201 12,441.3 → 12,343.2 kg; sample total 28,464.3 → 28,249.7 kg",
     ],
-    rec: "Use the tabulated hole diameter for every standard flange. For estimates, use the B16.5 clearance rule or the B16.47 +1/8 in rule as applicable. Flag any clash or special clearance separately.",
+    rec: "Keep the ASME clearance rule for computed holes. Use the tabulated hole diameter for every standard row, and flag special clearances separately.",
   },
   {
     severity: "medium",
@@ -1209,19 +1209,16 @@ function findingHtml(finding, index) {
 
 function auditHtml() {
   const base = calculateBom(SAMPLE_BOM);
-  const holeFix = calculateBom(SAMPLE_BOM, { correctHoleClearance: true });
   const b = base.totals.totalWeightKg;
-  const c2 = holeFix.totals.totalWeightKg;
   const workbookTotal = WORKBOOK_BOM_TOTALS.totalWeightKg;
   const dataDelta = roundTo(b - workbookTotal, 1);
-  const d2 = roundTo(c2 - b, 1);
   const b1647Count = STANDARD_DB.filter((r) => r.standard.includes("B16.47")).length;
   const awwaCount = STANDARD_DB.filter((r) => r.standard === "AWWA C207").length;
   const parityIssues = (() => {
     let issues = 0;
     const single = calculateItem({ ...DEFAULT_SINGLE_ITEM, jointQty: 1 });
     for (const [key, expected] of Object.entries(WORKBOOK_SINGLE_EXPECTED)) {
-      if (typeof expected !== "number") continue;
+      if (typeof expected !== "number" || key === "holeDiaMm") continue;
       const got = key === "fastenerWeightKg" ? single[key] : key.includes("Weight") ? roundTo(single[key], key === "flangeAndCoverWeightKg" ? 1 : 1) : single[key];
       const tolerance = key === "fastenerWeightKg" ? 0.006 : 0.06;
       if (Math.abs(got - expected) > tolerance) {
@@ -1230,16 +1227,21 @@ function auditHtml() {
         } else issues += 1;
       }
     }
-    // The B16.47, blind-cover and SS316 lines use corrected rules, so only
-    // the six unaffected lines are compared with workbook R.01.
-    for (const index of [0, 1, 2, 3, 6, 8]) {
+    if (single.holeDiaMm !== 41.3) issues += 1;
+    // N1-N4 keep the workbook weights but use corrected B16.5 holes. N7 is
+    // the only line that still matches every workbook R.01 column.
+    for (const index of [0, 1, 2, 3, 6]) {
       const line = base.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
       for (const [key, value] of Object.entries(expected)) {
+        if (index !== 6 && key === "holeDiaMm") continue;
         const got = key === "fastenerWeightKg" ? line.result[key] : roundTo(line.result[key], 1);
         const tolerance = key === "fastenerWeightKg" ? 0.006 : 0.051;
         if (Math.abs(got - value) > tolerance) issues += 1;
       }
+    }
+    for (const [index, hole] of Object.entries({ 0: 31.8, 1: 31.8, 2: 41.3, 3: 35.0, 6: 25.4, 7: 31.8 })) {
+      if (base.lines[Number(index)].result.holeDiaMm !== hole) issues += 1;
     }
     for (const [index, expected] of Object.entries(VERIFIED_B16_47_BOM_EXPECTED)) {
       const line = base.lines[Number(index)];
@@ -1249,7 +1251,7 @@ function auditHtml() {
         if (Math.abs(got - value) > tolerance) issues += 1;
       }
     }
-    for (const [index, expected] of Object.entries(VERIFIED_NONSTD_BLIND_EXPECTED)) {
+    for (const [index, expected] of Object.entries(VERIFIED_NONSTD_EXPECTED)) {
       const line = base.lines[Number(index)];
       for (const [key, value] of Object.entries(expected)) {
         const got = key === "fastenerWeightKg" ? line.result[key] : roundTo(line.result[key], 1);
@@ -1273,12 +1275,12 @@ function auditHtml() {
   })();
 
   const checks = [
-    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: the single example and the 6 unaffected BOM lines match workbook R.01 within display rounding." : `${parityIssues} parity mismatch(es) found.` },
+    { cls: parityIssues === 0 ? "" : "fail", svg: parityIssues === 0 ? STAT_ICON.check : STAT_ICON.fail, text: parityIssues === 0 ? "Parity passed: single-item weights, N1–N4 weights and the N7 columns match workbook R.01 within display rounding. B16.5 holes use ASME clearance." : `${parityIssues} parity mismatch(es) found.` },
     { cls: "", svg: STAT_ICON.check, text: `${b1647Count} ASME B16.47 rows match ASME B16.47-2025 tables 32–42 and General Note (h); all 132 are locked by reference regression tests.` },
     { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
     { cls: "", svg: STAT_ICON.check, text: "SS316 rows use ASME B16.5 Group 2.2 pressure ratings and 7930 kg/m³ for studs and nuts." },
     { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
-    { cls: "warn", svg: STAT_ICON.warn, text: "Bolt-hole clearance uses +3/16 in above 1 in for workbook-basis rows; B16.47 and AWWA rows use their tabulated or standard +1/8 in hole diameters." },
+    { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 rows use +1/8 in hole clearance through 2-1/4 in studs (+1/4 in above); B16.47 and AWWA rows use tabulated hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Standard bore is NPS × 25.4 mm (pipe OD), and weights are simplified solid-body estimates." },
     { cls: "", svg: STAT_ICON.check, text: `All ${STANDARD_DB.length} lookup rows have bolt quantities in multiples of 4; BCD < OD and bolt holes fit inside the flange edge.` },
@@ -1289,11 +1291,11 @@ function auditHtml() {
       <div class="verify-icon">${STAT_ICON.check}</div>
       <div>
         <span class="eyebrow">Workbook arithmetic</span>
-        <h2>Verified data and SS316 corrections change six sample lines; the other 6 match R.01.</h2>
-        <p>The engine reproduces the single-item example and the 6 unaffected BOM lines. N5, N6 and V-202 use verified ASME B16.47-2025 data. HX-101 Channel Cover uses the corrected one-flange blind stack. N8 and V-201 use SS316 Group 2.2 ratings and 7930 kg/m³ studs and nuts. These six lines intentionally differ from workbook R.01. The remaining findings below are workbook rules that are not corrected by default.</p>
+        <h2>Verified data, hole rules and SS316 corrections change 11 sample lines; only N7 matches every R.01 column.</h2>
+        <p>The engine reproduces single-item weights and the N1–N4 weights; their B16.5 hole diameters use the ASME rule. N5, N6 and V-202 use verified ASME B16.47-2025 data. N8 and V-201 use SS316 Group 2.2 ratings and 7930 kg/m³ studs and nuts. HX-101 Channel Cover uses the corrected one-flange stack. HX-101 Body Girth, HX-101 Channel Cover and V-201 use the ASME hole geometry. Only N7 matches every workbook R.01 column. The remaining findings below are workbook rules that are not corrected by default.</p>
       </div>
       <div class="verify-nums">
-        <div><span>R.01 lines matched</span><strong>6 / 12</strong></div>
+        <div><span>R.01 lines matched</span><strong>1 / 12</strong></div>
         <div><span>Total weight</span><strong>${fmt(b, 1)} kg</strong></div>
         <div><span>Studs</span><strong>${base.totals.totalStuds}</strong></div>
         <div><span>Nuts</span><strong>${base.totals.totalNuts.toLocaleString("en-US")}</strong></div>
@@ -1308,16 +1310,15 @@ function auditHtml() {
       <aside class="audit-side">
         <section class="panel impact-card">
           <h3>Impact on the sample BOM</h3>
-          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, and the SS316 Group 2.2 and 7930 kg/m³ fixes. The last row adds the optional ASME hole-clearance correction.</p>
+          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, and the ASME B16.5 hole-clearance rule.</p>
           <table class="impact-table">
             <thead><tr><th>Basis</th><th>Total weight</th><th>Change</th></tr></thead>
             <tbody>
               <tr><td>Workbook R.01 as supplied</td><td>${fmt(workbookTotal, 1)} kg</td><td>—</td></tr>
               <tr><td>Current default</td><td>${fmt(b, 1)} kg</td><td><span class="pos delta">+${fmt(dataDelta, 1)} kg</span></td></tr>
-              <tr><td>+ ASME hole clearance*</td><td>${fmt(c2, 1)} kg</td><td><span class="${d2 < 0 ? "neg" : "pos"} delta">${d2 > 0 ? "+" : ""}${fmt(d2, 1)} kg</span></td></tr>
             </tbody>
           </table>
-          <div class="impact-note">The current default is +${fmt(dataDelta, 1)} kg above workbook R.01: verified B16.47 data adds 3,006.4 kg, the blind-cover fix removes 279.4 kg, and the SS316 Group 2.2 + density fixes remove 140.0 kg net. * Uses ASME +1/8 in hole clearance for non-standard estimates. Because the reconstructed non-standard geometry uses hole diameter, this slightly shrinks custom OD/BCD and removes ${fmt(Math.abs(d2), 1)} kg. V-201 stays at 76 studs but its flange thickness and cover reduce at 1.90 MPa.</div>
+          <div class="impact-note">The current default is +${fmt(dataDelta, 1)} kg above workbook R.01: verified B16.47 data adds 3,006.4 kg, the blind-cover fix removes 279.4 kg, the SS316 Group 2.2 + density fixes remove 140.0 kg net, and the ASME hole rule removes 214.6 kg. Because the reconstructed non-standard geometry uses hole diameter, the smaller hole shrinks custom OD/BCD for HX-101 Body Girth, HX-101 Channel Cover and V-201. V-201 stays at 76 studs with 47.7 mm holes, OD 3,037 mm and BCD 2,928 mm.</div>
         </section>
 
         <section class="panel checks-card">

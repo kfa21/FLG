@@ -12,31 +12,32 @@ The attached workbook was supplied as extracted sheet values. The original VBA/J
 4. verification of all 132 ASME B16.47 Series A/B rows against ASME B16.47-2025 SI tables 32, 33, 35, 36, 38, 39, 41 and 42, cross-checked against the U.S. customary tables;
 5. verification of all 108 AWWA C207 rows against ANSI/AWWA C207-18 Tables 2, 3 and 4, cross-checked against the U.S. customary dimensions;
 6. spot checks of the remaining ASME B16.5 lookup data and pressure ratings;
-7. direct checks of the non-standard stack-up, material logic, bolt pitch/wrench clearance and assembly torque.
+7. direct checks of the non-standard stack-up, material logic, bolt-hole clearance, bolt pitch/wrench clearance and assembly torque.
 
 All 349 lookup rows, 12 BOM lines and the single-item example were checked. The ASME B16.47 rows were verified row by row from a public copy of ASME B16.47-2025, and the AWWA C207 rows from a public copy of ANSI/AWWA C207-18. The B16.5 rows remain workbook imports checked by geometry rules and spot checks, not by a full licensed-data review.
 
 ## 2. Arithmetic parity
 
-The engine in `src/calc.js` reproduces the workbook arithmetic within its displayed rounding, with four applied corrections: verified ASME B16.47 data, the one-flange non-standard blind-cover stack, ASME B16.5 Group 2.2 ratings for SS316, and 7930 kg/m³ for SS316 studs and nuts. Six BOM lines therefore differ from workbook R.01 on purpose.
+The engine in `src/calc.js` reproduces the workbook arithmetic within its displayed rounding, with five applied corrections: verified ASME B16.47 data, the one-flange non-standard blind-cover stack, ASME B16.5 Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. Eleven BOM lines therefore differ from workbook R.01 on purpose (N1–N4 in the hole column only). Only N7 still matches every workbook column.
 
 | Check | Workbook R.01 | Current app | Result |
 | --- | ---: | ---: | --- |
 | Single-item total weight | 636.8 kg | 636.8 kg | Pass |
 | Single-item fastener weight | 81.49 kg | 81.49 kg | Pass |
-| Single-item stud / hole / OD / BCD | 1.5 in / 42.9 / 914 / 812.8 mm | same | Pass |
-| Unaffected BOM lines matching workbook | 6 of 6 | 6 of 6 | Pass |
+| Single-item stud / hole / OD / BCD | 1.5 in / 42.9 / 914 / 812.8 mm | 1.5 in / 41.3 / 914 / 812.8 mm | Hole corrected; weight pass |
+| Unaffected BOM line matching workbook columns (N7) | 1 of 1 | 1 of 1 | Pass |
+| B16.5 BOM lines (N1–N4) | holes 33.4 / 42.9 / 36.6 mm | holes 31.8 / 41.3 / 35.0 mm; weights same | Changed hole column only |
 | B16.47 BOM lines | 3 old rows | 3 verified rows | Changed on purpose |
-| Non-standard blind-cover lines | 2 workbook rows | HX-101 corrected stack; V-201 corrected stack + SS316 | Changed on purpose |
-| SS316 B16.5 line (N8) | workbook Group 1.1 / 7850 kg/m³ | Group 2.2 / 7930 kg/m³ | Changed on purpose |
+| Non-standard lines | 3 workbook rows | HX-101 cover one-flange stack; ASME hole geometry; V-201 also SS316 | Changed on purpose |
+| SS316 B16.5 line (N8) | Group 1.1 / 7850 kg/m³ / hole 33.4 mm | Group 2.2 / 7930 kg/m³ / hole 31.8 mm | Changed on purpose |
 | Grand total joints | 19 | 19 | Pass |
 | Grand total studs | 564 | 556 | Changed by verified data |
 | Grand total nuts | 1,128 | 1,112 | Changed by verified data |
-| Grand total weight | 25,877.3 kg | 28,464.3 kg | Changed by verified data, blind fix and SS316 fixes |
+| Grand total weight | 25,877.3 kg | 28,249.7 kg | Changed by verified data, blind fix, SS316 fixes and hole rule |
 
 Rounding details kept for workbook parity: each weight component is rounded before summing; fastener mass is rounded to 0.01 kg and flange/cover mass to 0.01 kg before presenting flange + cover to 0.1 kg; line total = `(rounded fastener + rounded flange/cover) × joint qty`; `π = 3.1416` reproduces the last 0.1 kg on V-201. The nut mass is equivalent to `1.55 × d³` cubic inches of material.
 
-**Conclusion:** the workbook arithmetic is internally consistent. The verified B16.47 data changes N5, N6 and V-202, the blind-cover fix changes HX-101 Channel Cover, and the SS316 Group 2.2 + 7930 kg/m³ fixes change N8 and V-201. Several other engineering rules and data limits still need correction.
+**Conclusion:** the workbook arithmetic is internally consistent. The verified B16.47 data changes N5, N6 and V-202, the ASME hole rule changes the hole geometry of N1–N4 and the non-standard lines, the blind-cover fix changes HX-101 Channel Cover, and the SS316 Group 2.2 + 7930 kg/m³ fixes change N8 and V-201. Several other engineering rules and data limits still need correction.
 
 ## 3. Verified ASME B16.47 replacement
 
@@ -101,7 +102,7 @@ Flange pairs and Flange + Tubesheet + Flange joints correctly keep two flanges i
 | HX-101 Channel Cover (1450 mm) | 567 mm | 399 mm | 168 mm = one flange thickness | 3,449.2 → 3,353.1 kg |
 | V-201 Top Body Flange (2800 mm) | 680 mm | 477 mm | 203 mm (flange + cover geometry at 1.90 MPa) | 12,765.2 → 12,441.3 kg |
 
-The blind-stack rule alone removed **279.4 kg** on the old pressure/density basis before the later SS316 corrections. The old `blind-stud-length` high flag is removed because the default calculation is now correct. HX-101 Body Girth (Flange + Tubesheet + Flange) remains 591 mm. V-201 now also uses SS316 Group 2.2 and 7930 kg/m³; its current line total is 12,441.3 kg.
+The blind-stack rule alone removed **279.4 kg** on the old pressure/density basis before the later SS316 and hole corrections. The old `blind-stud-length` high flag is removed because the default calculation is now correct. HX-101 Body Girth (Flange + Tubesheet + Flange) remains 591 mm. The line total after SS316 and before the hole rule is 12,441.3 kg for V-201 and 3,353.1 kg for HX-101 cover; with all current defaults they are 12,343.2 kg and 3,308.4 kg.
 
 **Recommendation:** keep this stack rule. Recheck stud projection and thread engagement for final custom flange designs.
 
@@ -118,7 +119,7 @@ Each BOM line now shows two screening checks and a recommendation when action is
 
 | Example | Result |
 | --- | --- |
-| Sample HX-101 (1.25 in studs, 92 bolts) | Pitch 53.0 mm; adjacent gap 2.2 mm → CHECK and layout recommendation |
+| Sample HX-101 (1.25 in studs, 92 bolts) | Pitch 52.8 mm; adjacent gap 2.0 mm → CHECK and layout recommendation |
 | Sample V-202 (3.25 in studs, 32 bolts) | Pitch 171.4 mm; adjacent gap 39.4 mm → Pass; torque 13,036 N·m |
 | Sample N1 (1.125 in B7 studs) | Pitch 88.5 mm; adjacent gap 42.8 mm → Pass; torque 485 N·m |
 | NPS 2 Class 150 (0.625 in studs) | Radial clearance 2.9 mm → CHECK with standard-flange low-profile tool recommendation |
@@ -143,7 +144,7 @@ The workbook took all design pressures from ASME B16.5 Group 1.1 at 38 °C (A105
 | 1500 | 25.53 MPa | 24.82 MPa | 2.9% |
 | 2500 | 42.55 MPa | 41.37 MPa | 2.9% |
 
-**Affected sample lines:** N6, N8 and V-201. For standard lines the lookup geometry is fixed, so the reported rating changes and the bolt torque uses the SS316 allowable stress. For V-201 the lower 1.90 MPa rating reduces flange thickness from 198 to 195 mm and cover thickness from 177 to 175 mm; bolt count stays 76 and OD/BCD stay 3,044 / 2,932 mm. On the old blind-fix basis alone, the pressure-rating fix changes the sample total by −146.8 kg.
+**Affected sample lines:** N6, N8 and V-201. For standard lines the lookup geometry is fixed, so the reported rating changes and the bolt torque uses the SS316 allowable stress. For V-201 the lower 1.90 MPa rating reduces flange thickness from 198 to 195 mm and cover thickness from 177 to 175 mm; bolt count stays 76. Group 2.2 alone keeps OD/BCD at 3,044 / 2,932 mm; the ASME hole rule later gives 3,037 / 2,928 mm. On the old blind-fix basis alone, the pressure-rating fix changes the sample total by −146.8 kg.
 
 **Recommendation:** keep Group 2.2 for SS316. Add design temperature and the other B16.5 material groups in a later revision.
 
@@ -155,30 +156,39 @@ Flanges and covers already used 7,930 kg/m³ for SS316, but the fastener weight 
 
 **Recommendation:** keep actual material density for studs and nuts. Add separate density fields if stud and nut grades differ.
 
+### Bolt-hole clearance uses the ASME B16.5 rule by default
+
+The workbook applied `+1/8 in` up to 1 in and `+3/16 in` above 1 in. ASME B16.5 uses `+1/8 in` through 2-1/4 in studs and `+1/4 in` above that. The default now uses this rule for ASME B16.5 rows and non-standard estimates. ASME B16.47 and AWWA C207 rows keep their tabulated hole diameters. The old `hole-clearance` flag is removed.
+
+| Stud | Workbook hole | ASME hole |
+| --- | ---: | ---: |
+| 1-1/8 in (B16.5 N1/N2/N8) | 33.4 mm | 31.8 mm |
+| 1-1/2 in (B16.5 N3, single example) | 42.9 mm | 41.3 mm |
+| 1-1/4 in (B16.5 N4) | 36.6 mm | 35.0 mm |
+| 2 in (B16.47 A, NPS 36 CL300) | 55.6 mm | 54.0 mm (tabulated) |
+| 3-1/4 in (B16.47 A, NPS 58 CL600) | 92.1 mm | 85.7 mm (tabulated) |
+
+Standard B16.5 weights do not change because bolt holes are not deducted from flange volume. The single example keeps 636.8 kg with hole 41.3 mm. Non-standard geometry uses the hole diameter, so the corrected rule also changes the reconstructed OD/BCD and weights:
+
+| Non-standard line | Hole / OD / BCD | Line total |
+| --- | --- | ---: |
+| HX-101 Body Girth | 36.6 → 35.0 mm; OD 1636 → 1629 mm; BCD 1551 → 1547 mm | 4,453.5 → 4,381.7 kg |
+| HX-101 Channel Cover | 36.6 → 35.0 mm; OD 1636 → 1629 mm; BCD 1551 → 1547 mm | 3,353.1 → 3,308.4 kg |
+| V-201 Top Body Flange | 49.3 → 47.7 mm; OD 3044 → 3037 mm; BCD 2932 → 2928 mm | 12,441.3 → 12,343.2 kg |
+
+The hole rule removes **214.6 kg** from the sample total: **28,464.3 → 28,249.7 kg**. HX-101 blind-cover bolt pitch becomes 52.8 mm with a 2.0 mm adjacent nut gap, so its wrench check still fails.
+
+**Recommendation:** keep the ASME clearance rule for computed holes. Use the tabulated hole diameter for every standard row, and flag special clearances separately.
+
 ## 8. Remaining findings
 
-### F-01 — MEDIUM — Bolt-hole clearance rule is wrong above 1 inch
-
-The workbook applies `+1/8 in` up to 1 in and `+3/16 in` above 1 in. For ASME B16.5, holes are `+1/8 in` through 2-1/4 in studs and `+1/4 in` above that. ASME B16.47 tables use `+1/8 in` for every stud size. Verified B16.47 rows now use the tabulated hole diameter; the remaining workbook rows and non-standard estimates still use the old rule.
-
-| Stud | Workbook hole | Published hole |
-| --- | ---: | ---: |
-| 1-1/8 in (B16.5) | 33.4 mm | 31.8 mm |
-| 1-1/2 in (B16.5) | 42.9 mm | 41.3 mm |
-| 2 in (B16.47 A, NPS 36 CL300) | 55.6 mm | 54.0 mm |
-| 3-1/4 in (B16.47 A, NPS 58 CL600) | 92.1 mm | 85.7 mm |
-
-This does not change the workbook weights because bolt holes are not deducted from flange volume. It does matter for drilling checks. In the optional corrected scenario for non-standard items, the changed hole also slightly changes reconstructed OD/BCD because that geometry estimator uses the hole diameter.
-
-**Recommendation:** use the tabulated hole diameter for every standard row. For estimates, use the B16.5 clearance rule or the B16.47 `+1/8 in` rule as applicable.
-
-### F-02 — MEDIUM — "Bore ID" for standard sizes is the pipe outside diameter
+### F-01 — MEDIUM — "Bore ID" for standard sizes is the pipe outside diameter
 
 For standard sizes the workbook sets `bore = NPS × 25.4 mm` and labels it "Shell / Pipe Bore ID". That is the nominal pipe **outside diameter**. For NPS 24, STD wall 9.53 mm gives a pipe ID of about 590.5 mm, not 609.6 mm. The weight model subtracts this reference circle from the flange annulus, so flange weight is slightly sensitive to the assumption. Blind cover weight is not affected.
 
 **Recommendation:** rename the field "NPS reference diameter" for standard items and add pipe schedule or actual bore as an input.
 
-### F-03 — MEDIUM — Allowed input range is wider than the lookup data
+### F-02 — MEDIUM — Allowed input range is wider than the lookup data
 
 The guide allows standard NPS 0.5–102 and all six classes, but the table covers only discrete combinations:
 
@@ -191,7 +201,7 @@ Entering those values stops with a "no lookup entry" error. The web app explains
 
 **Recommendation:** drive size, class and series choices from the available data and show coverage per standard.
 
-### F-04 — INFO — Weight model is a simplified solid-body estimate
+### F-03 — INFO — Weight model is a simplified solid-body estimate
 
 The workbook calculates:
 
@@ -204,7 +214,7 @@ This is reasonable for early estimating but not for lifting, foundation or freig
 
 **Recommendation:** label all weights "estimated", and compare key lines with vendor or 3D-model weights.
 
-### F-05 — INFO — Non-standard geometry is a screening rule, not an ASME VIII design
+### F-04 — INFO — Non-standard geometry is a screening rule, not an ASME VIII design
 
 The label "ASME Sec VIII / TEMA" implies a code flange design. The workbook actually uses class-equivalent pressure, fixed allowable stresses and allowances, and a heuristic bolt count. It does not calculate gasket dimensions, effective gasket width, bolt loads `Wm1`/`Wm2`, flange moments, or tubesheet bending. The reconstructed non-standard rules reproduce the sample rows only; they are not a substitute for a code calculation.
 
@@ -212,17 +222,14 @@ The label "ASME Sec VIII / TEMA" implies a code flange design. The workbook actu
 
 ## 9. Impact on the sample BOM
 
-The current default includes verified B16.47 data, the one-flange blind-cover stack, and the SS316 Group 2.2 and 7930 kg/m³ fixes. The last row adds the optional ASME hole-clearance correction. Figures come from the app's regression tests.
+The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, and the ASME B16.5 hole-clearance rule. Figures come from the app's regression tests.
 
 | Basis | Total weight | Change |
 | --- | ---: | ---: |
 | Workbook R.01 as supplied (old B16.47 rows) | 25,877.3 kg | — |
-| Current default | 28,464.3 kg | +2,587.0 kg vs workbook |
-| + ASME hole clearance* | 28,249.7 kg | −214.6 kg vs current default |
+| Current default | 28,249.7 kg | +2,372.4 kg vs workbook |
 
-\* Uses the ASME +1/8 in hole rule for non-standard estimates. Because the reconstructed non-standard geometry uses hole diameter, the hole fix also slightly shrinks custom OD/BCD.
-
-The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,933.4 kg). N5 rises by 376.8 kg and N6 falls by 303.8 kg before the SS316 corrections. The blind-cover fix removes **279.4 kg**. The SS316 Group 2.2 and density fixes remove **140.0 kg net** (pressure geometry −146.8 kg, density +6.8 kg). Together they give **+2,587.0 kg** vs workbook R.01. The optional ASME hole clearance removes a further **214.6 kg**.
+The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,933.4 kg). N5 rises by 376.8 kg and N6 falls by 303.8 kg before the SS316 corrections. The blind-cover fix removes **279.4 kg**. The SS316 Group 2.2 and density fixes remove **140.0 kg net** (pressure geometry −146.8 kg, density +6.8 kg). The ASME hole rule removes **214.6 kg** from the non-standard geometry. Together they give **+2,372.4 kg** vs workbook R.01.
 
 ## 10. Suggested improvements
 
@@ -232,13 +239,13 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 4. **Add pipe schedule or actual bore.** Use real bore for flange weight and bore checks. Keep NPS × 25.4 as a reference diameter only.
 5. **Make inputs data-driven.** Size, class and series lists should come from the selected standard; disable combinations without lookup rows and show why.
 6. **Refine the weight model where it matters.** Subtract bolt holes, add hub/raised-face allowance, use thread stress area or vendor weights for studs, and add tubesheet perforation allowance when applicable.
-7. **Keep regression anchors.** Retain the workbook example, the 6 unaffected BOM lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines, the SS316 N8 line, the 132-row B16.47 reference fixture and the 108-row AWWA C207 reference fixture. Add at least one anchor per remaining lookup family and a review signature per data revision.
+7. **Keep regression anchors.** Retain the single example, the N7 workbook line, the N1–N4 weight parity and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, the 132-row B16.47 reference fixture and the 108-row AWWA C207 reference fixture. Add at least one anchor per remaining lookup family and a review signature per data revision.
 8. **Version exports.** Add calculation basis, revision, date and QA flag summary to CSV/print output so downstream users know which data and rules were used.
 
 ## 11. What the web app does with these findings
 
-- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 Group 2.2 ratings for SS316, and 7930 kg/m³ for SS316 studs and nuts. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). The single example and the 6 unaffected BOM lines match workbook R.01; N5, N6, N8, V-202, HX-101 Channel Cover and V-201 Top Body Flange use the corrected rules.
-- The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenarios.
+- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). N7 matches every workbook R.01 column. Single-item weights and N1–N4 weights match the workbook, while the B16.5 holes use the ASME rule. N5, N6, N8, V-202 and the non-standard lines use the corrected rules.
+- The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes, ASME hole rule and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenario.
 - BOM rows show **QA badges**, **bolt pitch / wrench clearance**, **assembly torque (N·m)** and **recommendation** columns. Verified B16.47 and AWWA rows and corrected blind covers no longer show the old high warnings.
 - The **Standard Data** page marks all 132 ASME B16.47 and 108 AWWA C207 rows **Verified** and keeps the 109 B16.5 rows marked **Imported**.
-- `tests/calc.test.js` locks the 6 unaffected lines, the 3 corrected B16.47 lines, the 2 corrected blind-cover lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.
+- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.

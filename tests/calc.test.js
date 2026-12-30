@@ -3,6 +3,7 @@ import {
   FlangeCalcError,
   assemblyTorqueForStud,
   awwaClassPressureMPa,
+  boltHoleDiameterMm,
   calculateBom,
   calculateItem,
   findLookup,
@@ -15,7 +16,7 @@ import {
   SAMPLE_BOM,
   VERIFIED_B16_47_BOM_EXPECTED,
   VERIFIED_BOM_TOTALS,
-  VERIFIED_NONSTD_BLIND_EXPECTED,
+  VERIFIED_NONSTD_EXPECTED,
   VERIFIED_SS_B16_5_EXPECTED,
   WORKBOOK_BOM_EXPECTED,
   WORKBOOK_BOM_TOTALS,
@@ -37,7 +38,6 @@ describe("workbook parity: single-item example", () => {
       "boltAllowableMPa",
       "boreIdMm",
       "studDiaIn",
-      "holeDiaMm",
       "studQty",
       "flangeOdMm",
       "bcdMm",
@@ -47,6 +47,8 @@ describe("workbook parity: single-item example", () => {
     ]) {
       expect(roundTo(result[key], 2)).toBe(WORKBOOK_SINGLE_EXPECTED[key]);
     }
+    expect(result.holeDiaMm).toBe(41.3);
+    expect(result.flags.some((flag) => flag.code === "hole-clearance")).toBe(false);
   });
 
   test("weight outputs match at the sheet's displayed precision", () => {
@@ -60,9 +62,10 @@ describe("workbook parity: single-item example", () => {
 
 describe("workbook parity: 12-line BOM", () => {
   const calc = calculateBom(SAMPLE_BOM);
-  const UNCHANGED_BY_CORRECTIONS = [0, 1, 2, 3, 6, 8];
+  const UNCHANGED_BY_CORRECTIONS = [6];
+  const CORRECTED_BY_B16_5_HOLE = [0, 1, 2, 3];
   const CORRECTED_BY_B16_47 = [4, 5, 11];
-  const CORRECTED_BLIND_COVER = [9, 10];
+  const CORRECTED_NONSTD = [8, 9, 10];
   const CORRECTED_BY_SS316 = [7];
 
   test("all 12 lines calculate", () => {
@@ -70,7 +73,7 @@ describe("workbook parity: 12-line BOM", () => {
     expect(calc.invalidCount).toBe(0);
   });
 
-  test("the six unaffected lines match the workbook columns", () => {
+  test("the one unaffected line matches the workbook columns", () => {
     for (const index of UNCHANGED_BY_CORRECTIONS) {
       const line = calc.lines[index];
       const expected = WORKBOOK_BOM_EXPECTED[index];
@@ -83,6 +86,25 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
+  test("B16.5 hole clearance is corrected by default; N1-N4 weights still match the workbook", () => {
+    const holes = { 0: 31.8, 1: 31.8, 2: 41.3, 3: 35.0, 7: 31.8 };
+    for (const [index, hole] of Object.entries(holes)) {
+      const result = calc.lines[Number(index)].result;
+      expect(result.holeDiaMm).toBe(hole);
+      expect(result.flags.some((flag) => flag.code === "hole-clearance")).toBe(false);
+    }
+    for (const index of CORRECTED_BY_B16_5_HOLE) {
+      const line = calc.lines[index];
+      for (const [key, value] of Object.entries(WORKBOOK_BOM_EXPECTED[index])) {
+        if (key === "holeDiaMm") continue;
+        const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
+        expect(Math.abs(line.result[key] - value)).toBeLessThanOrEqual(tolerance);
+      }
+    }
+    expect(boltHoleDiameterMm(2.25)).toBe(60.4);
+    expect(boltHoleDiameterMm(2.5)).toBe(69.9);
+  });
+
   test("the three B16.47 lines now differ from workbook R.01", () => {
     for (const index of CORRECTED_BY_B16_47) {
       const line = calc.lines[index];
@@ -93,13 +115,13 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
-  test("the corrected blind-cover lines differ from workbook R.01", () => {
-    for (const index of CORRECTED_BLIND_COVER) {
+  test("the corrected non-standard lines differ from workbook R.01", () => {
+    for (const index of CORRECTED_NONSTD) {
       const line = calc.lines[index];
       const workbook = WORKBOOK_BOM_EXPECTED[index];
       expect(line.ok).toBe(true);
       expect(line.result.totalWeightKg).not.toBe(workbook.totalWeightKg);
-      for (const [key, value] of Object.entries(VERIFIED_NONSTD_BLIND_EXPECTED[index])) {
+      for (const [key, value] of Object.entries(VERIFIED_NONSTD_EXPECTED[index])) {
         const tolerance = key === "fastenerWeightKg" ? 0.001 : 0.051;
         expect(Math.abs(line.result[key] - value)).toBeLessThanOrEqual(tolerance);
       }
@@ -132,14 +154,14 @@ describe("workbook parity: 12-line BOM", () => {
     }
   });
 
-  test("grand totals use verified data, the blind stack and SS316 corrections", () => {
+  test("grand totals use verified data, the blind stack, SS316 and hole corrections", () => {
     expect(calc.totals.jointQty).toBe(VERIFIED_BOM_TOTALS.jointQty);
     expect(calc.totals.totalStuds).toBe(VERIFIED_BOM_TOTALS.totalStuds);
     expect(calc.totals.totalNuts).toBe(VERIFIED_BOM_TOTALS.totalNuts);
     expect(calc.totals.totalWeightKg).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
     const lineSum = roundTo(calc.lines.reduce((sum, line) => sum + line.result.totalWeightKg, 0), 1);
     expect(lineSum).toBe(VERIFIED_BOM_TOTALS.totalWeightKg);
-    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(2587.0);
+    expect(roundTo(calc.totals.totalWeightKg - WORKBOOK_BOM_TOTALS.totalWeightKg, 1)).toBe(2372.4);
   });
 });
 
@@ -279,17 +301,16 @@ describe("verified ASME B16.47 lookup rows", () => {
 });
 
 describe("audit corrections", () => {
-  const holeFix = { correctHoleClearance: true };
 
   test("non-standard blind cover uses one flange thickness by default", () => {
     const hx = calculateItem(SAMPLE_BOM[9]);
     expect(hx.studLengthMm).toBe(399);
-    expect(hx.totalWeightKg).toBe(3353.1);
+    expect(hx.totalWeightKg).toBe(3308.4);
     expect(hx.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
 
     const v = calculateItem(SAMPLE_BOM[10]);
     expect(v.studLengthMm).toBe(477);
-    expect(v.totalWeightKg).toBe(12441.3);
+    expect(v.totalWeightKg).toBe(12343.2);
     expect(v.designPressureMPa).toBe(1.9);
     expect(v.flags.some((flag) => flag.code === "blind-stud-length")).toBe(false);
 
@@ -318,16 +339,21 @@ describe("audit corrections", () => {
     expect(same.designPressureMPa).toBe(1.9);
   });
 
-  test("ASME B16.5 bolt clearance is +1/8 in through 2-1/4 in", () => {
-    const legacy = calculateItem(SAMPLE_BOM[2]);
-    const fixed = calculateItem(SAMPLE_BOM[2], { correctHoleClearance: true });
-    expect(legacy.holeDiaMm).toBe(42.9);
-    expect(fixed.holeDiaMm).toBe(41.3);
+  test("ASME B16.5 bolt clearance is +1/8 in through 2-1/4 in by default", () => {
+    const result = calculateItem(SAMPLE_BOM[2]);
+    expect(result.holeDiaMm).toBe(41.3);
+    expect(result.flags.some((flag) => flag.code === "hole-clearance")).toBe(false);
+    expect(boltHoleDiameterMm(1.5)).toBe(41.3);
+    expect(boltHoleDiameterMm(2.25)).toBe(60.4);
+    expect(boltHoleDiameterMm(2.5)).toBe(69.9);
+    // Passing the old audit option must not change the corrected default.
+    const same = calculateItem(SAMPLE_BOM[2], { correctHoleClearance: false });
+    expect(same.holeDiaMm).toBe(41.3);
   });
 
   test("audit impact totals shown in the app are stable", () => {
-    expect(roundTo(calculateBom(SAMPLE_BOM).totals.totalWeightKg, 1)).toBe(28464.3);
-    expect(roundTo(calculateBom(SAMPLE_BOM, holeFix).totals.totalWeightKg, 1)).toBe(28249.7);
+    expect(roundTo(calculateBom(SAMPLE_BOM).totals.totalWeightKg, 1)).toBe(28249.7);
+    expect(roundTo(calculateBom(SAMPLE_BOM, { correctHoleClearance: false }).totals.totalWeightKg, 1)).toBe(28249.7);
   });
 });
 
@@ -460,9 +486,9 @@ describe("bolt pitch / wrench clearance and assembly torque", () => {
     const result = calculateItem(SAMPLE_BOM[9]);
     expect(result.boltPitchCheck).toMatchObject({
       ok: false,
-      pitchMm: 53,
-      adjacentClearanceMm: 2.2,
-      radialWrenchClearanceMm: 17.1,
+      pitchMm: 52.8,
+      adjacentClearanceMm: 2,
+      radialWrenchClearanceMm: 15.6,
     });
     expect(result.recommendation).toContain("Revise the bolt layout");
     expect(result.flags.some((flag) => flag.code === "wrench-clearance")).toBe(true);

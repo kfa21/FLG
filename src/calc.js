@@ -187,13 +187,9 @@ export function availableSizesForStandard(standard, series = "Series A") {
   ].sort((a, b) => a - b);
 }
 
-export function boltHoleDiameterMm(studDiaIn, options = {}) {
-  let clearanceIn;
-  if (options.correctHoleClearance) {
-    clearanceIn = studDiaIn <= 2.25 ? 0.125 : 0.25;
-  } else {
-    clearanceIn = studDiaIn <= 1 ? 0.125 : studDiaIn <= 2 ? 0.1875 : 0.375;
-  }
+// ASME B16.5: +1/8 in clearance through 2-1/4 in studs, +1/4 in above.
+export function boltHoleDiameterMm(studDiaIn) {
+  const clearanceIn = studDiaIn <= 2.25 ? 0.125 : 0.25;
   return ceilTo((studDiaIn + clearanceIn) * MM_PER_IN, 1);
 }
 
@@ -255,8 +251,7 @@ function fastenerWeightPerJointKg(studQty, studDiaIn, studLengthMm, densityKgM3)
  * Default rules:
  *   - SS316 uses ASME B16.5 Group 2.2 pressure ratings.
  *   - SS316 studs and nuts use 7930 kg/m³ material density.
- * Audit option:
- *   correctHoleClearance - ASME +1/8 in clearance through 2-1/4 in studs
+ *   - Computed bolt holes use ASME B16.5 clearance (+1/8 in through 2-1/4 in studs).
  */
 export function tensileStressAreaMm2(studDiaIn) {
   const tpi = UNC_TPI[studDiaIn] || 8;
@@ -326,7 +321,7 @@ export function assemblyTorqueForStud(studDiaIn, boltAllowableMPa) {
   };
 }
 
-export function calculateItem(input, options = {}) {
+export function calculateItem(input) {
   const designType = input.designType;
   const size = Number(input.size);
   const designClass = normalizeClass(input.class);
@@ -434,13 +429,13 @@ export function calculateItem(input, options = {}) {
       studLengthMm = lookupRow.rfStudLenMm + (facing === "RTJ" ? 15 : 0);
     }
     // Verified rows store the bolt-hole diameter (B16.47 and AWWA C207).
-    // Other standards keep the workbook's computed clearance rule.
-    holeDiaMm = lookupRow.holeDiaMm ?? boltHoleDiameterMm(studDiaIn, options);
+    // ASME B16.5 rows use the ASME clearance rule.
+    holeDiaMm = lookupRow.holeDiaMm ?? boltHoleDiameterMm(studDiaIn);
   } else {
     applicableStandard = "ASME Sec VIII / TEMA";
     boreIdMm = roundTo(size, 1);
     studDiaIn = selectNonStdStudDiaIn(boreIdMm, designPressureMPa);
-    holeDiaMm = boltHoleDiameterMm(studDiaIn, options);
+    holeDiaMm = boltHoleDiameterMm(studDiaIn);
     const holeDia = holeDiaMm;
     studQty = nonStdStudQty(boreIdMm, designPressureMPa, studDiaIn);
     bcdMm = Math.round(boreIdMm + 2.5 * holeDia + 9);
@@ -503,14 +498,6 @@ export function calculateItem(input, options = {}) {
       message: "Custom non-standard geometry is a preliminary estimate. Confirm with an ASME VIII Appendix 2 / TEMA flange design and the applicable gasket data.",
     });
   }
-  if (!lookupRow?.holeDiaMm && studDiaIn > 1 && !options.correctHoleClearance) {
-    flags.push({
-      code: "hole-clearance",
-      severity: "medium",
-      message: `Bolt hole ${holeDiaMm} mm uses +3/16 in clearance above 1 in. ASME B16.5/B16.47 uses +1/8 in for studs through 2-1/4 in.`,
-    });
-  }
-
   const boltPitchCheck = boltPitchWrenchCheck({
     bcdMm,
     flangeOdMm,
@@ -581,10 +568,10 @@ export function calculateItem(input, options = {}) {
   };
 }
 
-export function calculateBom(rows, options = {}) {
+export function calculateBom(rows) {
   const lines = rows.map((row, index) => {
     try {
-      const result = calculateItem({ ...row, jointQty: row.jointQty }, options);
+      const result = calculateItem({ ...row, jointQty: row.jointQty });
       return { ...row, index, ok: true, result };
     } catch (error) {
       return {

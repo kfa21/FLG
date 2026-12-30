@@ -79,24 +79,27 @@ export const VERIFIED_B16_47_BOM_EXPECTED = {
   11: { studDiaIn: 3.25, holeDiaMm: 85.7, studQty: 32, totalStuds: 32, totalNuts: 64, flangeOdMm: 1905, bcdMm: 1746.2, flangeThkMm: 222.2, coverThkMm: 0, studLengthMm: 670, fastenerWeightKg: 1338.84, flangeAndCoverWeightKg: 3996.7, totalWeightKg: 5335.5 },
 };
 
-// Regression expectations for the two non-standard blind-cover lines now on
-// the corrected one-flange stack (HX-101 Channel Cover and V-201 Top Body Flange).
-// V-201 is SS316, so it also uses Group 2.2 pressure and 7930 kg/m³ fasteners.
-export const VERIFIED_NONSTD_BLIND_EXPECTED = {
-  9: { studLengthMm: 399, fastenerWeightKg: 299.8, flangeAndCoverWeightKg: 3053.3, totalWeightKg: 3353.1 },
-  10: { designPressureMPa: 1.9, studLengthMm: 477, fastenerWeightKg: 610.19, flangeAndCoverWeightKg: 11831.1, totalWeightKg: 12441.3 },
+// Regression expectations for the three non-standard lines: one-flange blind
+// stack where applicable, SS316 Group 2.2 / 7930 kg/m³ for V-201, and ASME
+// B16.5 hole clearance by default for the reconstructed geometry.
+export const VERIFIED_NONSTD_EXPECTED = {
+  8: { studDiaIn: 1.25, holeDiaMm: 35.0, studQty: 92, flangeOdMm: 1629, bcdMm: 1547, flangeThkMm: 168, coverThkMm: 173, studLengthMm: 591, fastenerWeightKg: 409.58, flangeAndCoverWeightKg: 3972.1, totalWeightKg: 4381.7 },
+  9: { studDiaIn: 1.25, holeDiaMm: 35.0, studQty: 92, flangeOdMm: 1629, bcdMm: 1547, flangeThkMm: 168, coverThkMm: 149, studLengthMm: 399, fastenerWeightKg: 299.8, flangeAndCoverWeightKg: 3008.6, totalWeightKg: 3308.4 },
+  10: { designPressureMPa: 1.9, studDiaIn: 1.75, holeDiaMm: 47.7, studQty: 76, flangeOdMm: 3037, bcdMm: 2928, flangeThkMm: 195, coverThkMm: 175, studLengthMm: 477, fastenerWeightKg: 610.19, flangeAndCoverWeightKg: 11733.0, totalWeightKg: 12343.2 },
 };
 
-// SS316 B16.5 line N8 now uses Group 2.2 pressure and 7930 kg/m³ fasteners.
+// SS316 B16.5 line N8 uses Group 2.2 pressure, 7930 kg/m³ fasteners and the
+// ASME B16.5 hole diameter.
 export const VERIFIED_SS_B16_5_EXPECTED = {
-  7: { designPressureMPa: 41.37, fastenerWeightKg: 6.08, flangeAndCoverWeightKg: 17.4, totalWeightKg: 47.0 },
+  7: { designPressureMPa: 41.37, holeDiaMm: 31.8, fastenerWeightKg: 6.08, flangeAndCoverWeightKg: 17.4, totalWeightKg: 47.0 },
 };
 
 // Sample BOM totals with verified ASME B16.47 rows, the one-flange
-// non-standard blind-cover stack, and SS316 Group 2.2 + 7930 kg/m³ fasteners.
+// non-standard blind-cover stack, SS316 Group 2.2 + 7930 kg/m³ fasteners, and
+// ASME B16.5 hole clearance by default.
 export const VERIFIED_BOM_TOTALS = {
   jointQty: 19,
   totalStuds: 556,
   totalNuts: 1112,
-  totalWeightKg: 28464.3,
+  totalWeightKg: 28249.7,
 };

@@ -47,11 +47,11 @@ bun test
 
 The tests check:
 
-- the single-item workbook example (dimensions, bolting, weights);
-- the 6 BOM lines unaffected by the B16.47, blind-cover and SS316 corrections against the workbook columns;
+- the single-item workbook example (dimensions, bolting, weights, and the corrected ASME hole);
+- the N7 BOM line against all workbook columns, and N1–N4 weights against the workbook with corrected ASME hole diameters;
 - all 132 verified ASME B16.47 rows against a reference fixture extracted from ASME B16.47-2025 tables 32–42 and General Note (h);
 - all 108 verified AWWA C207 rows against a reference fixture extracted from ANSI/AWWA C207-18 Tables 2, 3 and 4, plus AWWA class ratings and FF facing checks;
-- the corrected sample lines N5, N6, N8, V-202, HX-101 Channel Cover and V-201 Top Body Flange, and the sample totals: 19 joints, 556 studs, 1,112 nuts, 28,464.3 kg;
+- the corrected sample lines N5, N6, N8, V-202 and the non-standard HX-101 Body Girth, HX-101 Channel Cover and V-201 Top Body Flange, and the sample totals: 19 joints, 556 studs, 1,112 nuts, 28,249.7 kg;
 - database size (109 B16.5 + 132 B16.47 + 108 AWWA), bolt-count multiples and radial geometry;
 - bolt pitch / wrench clearance checks, assembly torque and recommendations;
 - audit correction scenarios and input validation.
@@ -77,7 +77,7 @@ AUDIT.md          Detailed calculation review and recommendations
 
 ## Calculation basis
 
-The default mode uses workbook R.01 arithmetic with verified ASME B16.47 data and one corrected stack rule:
+The default mode uses workbook R.01 arithmetic with verified ASME B16.47 data, ASME B16.5 hole clearance and corrected non-standard rules:
 
 - pressure ratings: ASME B16.5 at 38 °C: carbon-steel Group 1.1 (1.96, 5.10, 10.21, 15.32, 25.53, 42.55 MPa) and SS316 Group 2.2 (1.90, 4.96, 9.93, 14.89, 24.82, 41.37 MPa); AWWA C207 working limits: Class B 0.593 MPa, Class D 1.207 MPa through NPS 12 and 1.034 MPa above NPS 12, Class E 1.896 MPa, Class F 2.068 MPa;
 - material density: 7,850 kg/m³ for A105 carbon steel and 7,930 kg/m³ for SS316, used for flanges, covers, studs and nuts;
@@ -85,7 +85,7 @@ The default mode uses workbook R.01 arithmetic with verified ASME B16.47 data an
 - gasket factors: spiral-wound RF/FF `m = 3.0`, `y = 69 MPa`; RTJ ring `m = 5.5`, `y = 179.3 MPa`;
 - standard geometry: verified ASME B16.47-2025 rows for NPS 26–60, verified AWWA C207-18 rows for Classes B/D/E NPS 4–60 and Class F NPS 4–48, workbook rows for B16.5; RTJ adds 15 mm on ASME rows;
 - AWWA C207 stud length: derived from the flange/cover/nut stack because the standard does not tabulate it;
-- bolt-hole diameter: tabulated value for ASME B16.47 and AWWA C207 rows; workbook rule for B16.5 rows;
+- bolt-hole diameter: tabulated value for ASME B16.47 and AWWA C207 rows; ASME B16.5 clearance `+1/8 in` through 2-1/4 in studs and `+1/4 in` above that for B16.5 rows and non-standard estimates;
 - non-standard blind cover: one flange thickness + cover thickness + two nut heights + 18.3 mm allowance; flange pairs and tubesheet joints use two flange thicknesses;
 - weights: annular flange disc + full-OD cover/tubesheet disc + stud shank + two estimated heavy-hex nuts, using `π = 3.1416` and component-wise rounding as in the sheet;
 - bolt pitch / wrench clearance: pitch = `π × BCD / bolt qty`; heavy-hex nut width across flats = `1.6 × stud diameter`; check adjacent nut gap ≥ 12.7 mm and radial nut-to-OD clearance ≥ 3.2 mm. The BOM shows a recommendation when the check needs action;
@@ -97,7 +97,7 @@ The workbook file available for this project was the extracted sheet content, no
 
 - Read **AUDIT.md** or the in-app **Audit & QA** page before using results.
 - The ASME B16.47 Series A/B rows were replaced with values from ASME B16.47-2025 tables 32–42 and General Note (h). Confirm against your licensed copy and project specification before fabrication.
-- Because verified B16.47 data, the blind-cover stack fix and SS316 Group 2.2 / 7930 kg/m³ are now the default, six sample lines no longer match workbook R.01: N5, N6, N8, V-202, HX-101 Channel Cover and V-201 Top Body Flange. The sample total is 28,464.3 kg, compared with 25,877.3 kg in the workbook.
+- Because verified B16.47 data, the blind-cover stack fix, SS316 Group 2.2 / 7930 kg/m³ and ASME B16.5 hole clearance are now the default, eleven sample lines differ from workbook R.01 in at least one column. N1–N4 differ in the hole column only and keep the workbook weights. N5, N6, N8, V-202 and the non-standard lines change weights; only N7 matches every workbook column. The sample total is 28,249.7 kg, compared with 25,877.3 kg in the workbook.
 - AWWA C207 uses the tabulated NPS values from 4 to 60 only. Class F stops at NPS 48. AWWA C207-18 was used because it is the publicly verified edition; confirm against the project's licensed current edition.
 - AWWA flange ID is not stored in the lookup row; the app uses NPS × 25.4 mm as the reference bore for weights. Confirm the ordered flange ID for NPS 26 and larger.
 - Wrench clearance uses an approximate nut width across flats (`1.6 × stud diameter`) and screening thresholds. Confirm actual nut dimensions and tool access. Assembly torque is a screening value based on `K = 0.20` and bolt allowable stress; it is not a tightening procedure.

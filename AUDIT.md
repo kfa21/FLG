@@ -209,6 +209,32 @@ What changes when the temperature changes:
 
 The app shows the rating and uses it for cover and non-standard geometry. Before final issue, enter the expected metal temperature and confirm the project rating basis.
 
+### Material group coverage
+
+The lookup table now holds all **45 material groups** in ASME B16.5-2025, for Classes 150, 300, 600, 900, 1500 and 2500 and temperatures up to 538 °C:
+
+| Family | Groups | Count |
+| --- | --- | ---: |
+| Group 1 (carbon and low-alloy steels) | 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.9, 1.10, 1.11, 1.13, 1.14, 1.15, 1.17, 1.18 | 14 |
+| Group 2 (austenitic stainless steels) | 2.1 to 2.13 | 13 |
+| Group 3 (nickel alloys and other alloys) | 3.1 to 3.17, 3.19 | 18 |
+
+Groups 1.1 and 2.2 keep the earlier public metric compilation so the existing sample, test anchors and design-pressure examples do not change. The other 43 groups are taken from the ASME B16.5-2025 SI tables (working pressures in bar converted to MPa and rounded to 0.01 MPa). Each group keeps its own temperature grid. The common grid is 38, 50, 100, 150, 200, 250, 300, 325, 350, 375, 400, 425, 450, 475, 500 and 538 °C, but 12 groups stop at a lower maximum temperature and 8 end at a non-standard step:
+
+| Group | Temperature steps | Maximum temperature |
+| --- | ---: | ---: |
+| 2.3 | 13 | 454 °C |
+| 2.8 | 11 | 399 °C |
+| 2.13, 3.2, 3.17 | 8 | 316 °C |
+| 3.10 | 9 | 343 °C |
+| 3.11 | 10 | 371 °C |
+| 3.1, 3.7, 3.12, 3.13 | 12 | 425 °C |
+| 3.4 | 15 | 482 °C |
+
+The lookup interpolates linearly between the group's own steps and returns no rating above the group maximum or outside −29 to 538 °C. Examples: Group 1.2 Class 300 is 5.17 MPa at 38 °C and 0.58 MPa at 538 °C; Group 2.3 Class 300 is 4.11 MPa at 38 °C and 2.34 MPa at 454 °C, with no rating at 455 °C; Group 3.2 Class 300 is 3.31 MPa at 38 °C and 2.83 MPa at 316 °C. ASME B16.5-2025 also tabulates Class 400 and temperatures above 538 °C for some groups. Neither is stored, because the app has no Class 400 geometry rows and its design temperature range stops at 538 °C.
+
+Source: ASME B16.5-2025 public PDF copy, Tables 2-1.1 through 2-3.19 (SI units), <https://www.alekvs.com/wp-content/uploads/2026/03/ASME_B16.5_2025_Pipe-Flanges-and-Flanged-Fittings.pdf>. Confirm against the project's licensed copy before design or purchase. The material pair inputs still select Group 1.1 (carbon steel) and Group 2.2 (SS316); the other groups need material density and allowable-stress data before they can drive the full calculation.
+
 ### Design pressure check
 
 Each Quick Calculator item and BOM line also takes an optional **design pressure in MPa**. The app compares it with the rating at the selected material group and design temperature:
@@ -273,7 +299,7 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 ## 11. Suggested improvements
 
 1. **Keep data provenance.** Record the ASME B16.47-2025 source, verification date and a review signature per data group. Recheck against the licensed edition at each revision.
-2. **Add remaining material groups.** Design temperature lookup is now included for Group 1.1 carbon steel and Group 2.2 SS316 from −29 to 538 °C. Extend the rating table to the other ASME B16.5 material groups, the flange material grade and bolting grade, and confirm the project edition.
+2. **Connect more material groups to the inputs.** The rating table now covers all 45 ASME B16.5 material groups from −29 to 538 °C. Add material selection, density and allowable-stress data for the other groups, confirm the project edition, and add Class 400 geometry and ratings if needed.
 3. **Separate "estimate" from "code design".** Rename non-standard outputs as screening estimates. Issue final custom flanges only with an ASME VIII Appendix 2 / TEMA calculation.
 4. **Add pipe schedule or actual bore.** Use real bore for flange weight and bore checks. Keep NPS × 25.4 as a reference diameter only.
 5. **Make inputs data-driven.** Size, class and series lists should come from the selected standard; disable combinations without lookup rows and show why.
@@ -287,4 +313,4 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 - The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes, design temperature lookup, ASME hole rule and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenario.
 - BOM rows show **QA badges**, **bolt pitch / wrench clearance**, **assembly torque (N·m)** and **recommendation** columns. Verified B16.47 and AWWA rows and corrected blind covers no longer show the old high warnings.
 - The **Standard Data** page marks all 132 ASME B16.47 and 108 AWWA C207 rows **Verified** and keeps the 109 B16.5 rows marked **Imported**.
-- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the ASME B16.5 pressure-temperature table and interpolation, the design pressure PASS/CHECK rule, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.
+- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the ASME B16.5 pressure-temperature table for all 45 groups with per-group steps, interpolation and maximum temperatures, the design pressure PASS/CHECK rule, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.

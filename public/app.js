@@ -1205,6 +1205,20 @@ const FINDINGS = [
   },
   {
     severity: "info",
+    title: "Added: all 45 ASME B16.5 material groups in the temperature lookup",
+    text: "The ASME B16.5 pressure-temperature lookup now covers all 45 material groups in ASME B16.5-2025: 1.1-1.18 (14 groups), 2.1-2.13 (13 groups) and 3.1-3.17 plus 3.19 (18 groups) for Classes 150, 300, 600, 900, 1500 and 2500. Groups 1.1 and 2.2 stay on the previous public metric compilation so the existing samples and anchors do not change. The other 43 groups use the ASME B16.5-2025 SI tables in bar, converted to MPa and rounded to 0.01 MPa. Each group keeps its own temperature steps. Some groups stop below 538 °C, for example 2.3 at 454 °C, 2.8 at 399 °C and 3.10 at 343 °C; the lookup returns no rating above that limit. Class 400 and table temperatures above 538 °C are not included.",
+    evidence: [
+      "45 groups, 6 classes, 3,948 rating cells",
+      "Group 1.2 Class 300: 5.17 MPa at 38 °C; 0.58 MPa at 538 °C",
+      "Group 2.3 Class 300: 4.11 MPa at 38 °C; 2.34 MPa at 454 °C; no rating at 455 °C",
+      "Group 3.2 Class 300: 3.31 MPa at 38 °C; 2.83 MPa at 316 °C; no rating at 317 °C",
+      "Group 3.19 Class 300: 5.17 MPa at 38 °C; 2.90 MPa at 538 °C",
+      "Interpolation uses each group's own steps, for example 2.3 at 439.5 °C gives 2.37 MPa",
+    ],
+    rec: "Keep the group temperature grid with the data. Confirm the project edition and the material group for each flange. Connect the remaining groups to a material selection input when their allowable stress and density data are available.",
+  },
+  {
+    severity: "info",
     title: "Resolved: bolt-hole clearance follows ASME B16.5 by default",
     text: "Computed bolt holes now use ASME B16.5 clearance: +1/8 in through 2-1/4 in studs and +1/4 in above that. This applies to the ASME B16.5 rows and the non-standard estimates. ASME B16.47 and AWWA C207 rows keep their tabulated hole diameters. The old hole-clearance flag is removed. Standard B16.5 weights stay the same because bolt holes are not deducted from flange volume.",
     evidence: [
@@ -1356,6 +1370,7 @@ function auditHtml() {
     { cls: "", svg: STAT_ICON.check, text: "SS316 rows use ASME B16.5 Group 2.2 pressure ratings and 7930 kg/m³ for studs and nuts." },
     { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 ratings follow the design temperature from −29 to 538 °C. The sample uses 38 °C, the highest rating row." },
     { cls: "", svg: STAT_ICON.check, text: "Optional design pressure on Quick Calculator and BOM lines gives PASS when it is within the rating and CHECK with a high-priority note when it is above." },
+    { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 lookup covers all 45 material groups (1.1-1.18, 2.1-2.13, 3.1-3.17, 3.19) with each group's own temperature steps; Class 400 and temperatures above 538 °C are not included." },
     { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
     { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 rows use +1/8 in hole clearance through 2-1/4 in studs (+1/4 in above); B16.47 and AWWA rows use tabulated hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
@@ -1410,7 +1425,7 @@ function auditHtml() {
       <p>Actions that remove the most risk for the next revision.</p>
       <div class="improve-grid">
         <div class="improve-item"><span class="num">01</span><h4>Keep data provenance</h4><p>Record the ASME B16.47-2025 and ANSI/AWWA C207-18 sources, verification date and a review signature for each lookup group. Recheck against the licensed copies at each revision.</p></div>
-        <div class="improve-item"><span class="num">02</span><h4>Add remaining material groups</h4><p>Design temperature lookup is now included for Group 1.1 carbon steel and Group 2.2 SS316. Extend the rating table to the other ASME B16.5 material groups and check the project edition.</p></div>
+        <div class="improve-item"><span class="num">02</span><h4>Connect more material groups to the inputs</h4><p>The rating table now covers all 45 ASME B16.5 material groups. Add material selection, allowable stress and density data for the other groups, and check the project edition and Class 400 values.</p></div>
         <div class="improve-item"><span class="num">03</span><h4>Separate estimate from code design</h4><p>Rename non-standard results “screening estimate”. Issue final custom flanges only after an ASME VIII Appendix 2 / TEMA check.</p></div>
         <div class="improve-item"><span class="num">04</span><h4>Add pipe schedule / actual bore</h4><p>Use the real bore for flange weight and bore checks. Keep NPS × 25.4 only as the standard reference diameter.</p></div>
         <div class="improve-item"><span class="num">05</span><h4>Make allowed values data-driven</h4><p>Build size, class and series lists from the selected standard. Disable combinations with no lookup row and explain why.</p></div>

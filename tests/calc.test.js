@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ASME_MATERIAL_GROUPS,
   FlangeCalcError,
+  PRESSURE_RATINGS_BY_TEMP_MPA,
+  PRESSURE_RATINGS_MPA,
   asmePressureRatingMPa,
   assemblyTorqueForStud,
   awwaClassPressureMPa,
@@ -453,6 +456,113 @@ describe("design temperature lookup", () => {
     expect(() => calculateItem({ ...singleInput, designTempC: 600 })).toThrow("ASME B16.5 ratings cover -29 to 538 °C");
     expect(() => calculateItem({ ...singleInput, designTempC: -40 })).toThrow("ASME B16.5 ratings cover -29 to 538 °C");
     expect(() => calculateItem({ ...singleInput, designTempC: "hot" })).toThrow("Enter a design temperature");
+  });
+});
+
+describe("all ASME B16.5 material groups", () => {
+  const CLASSES = [150, 300, 600, 900, 1500, 2500];
+  const EXPECTED_GROUPS = [
+    "1.1", "1.2", "1.3", "1.4", "1.5", "1.7", "1.9", "1.10", "1.11", "1.13", "1.14", "1.15", "1.17", "1.18",
+    "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13",
+    "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.19",
+  ];
+  const MAX_TEMPS = {
+    "2.3": 454, "2.8": 399, "2.13": 316, "3.1": 425, "3.2": 316, "3.4": 482,
+    "3.7": 425, "3.10": 343, "3.11": 371, "3.12": 425, "3.13": 425, "3.17": 316,
+  };
+  const ANCHORS = {
+    "1.2": [5.17, 0.58], "1.3": [4.8, 0.58], "1.4": [4.26, 0.59], "1.5": [4.8, 1.12],
+    "1.7": [5.17, 1.34], "1.9": [5.17, 1.51], "1.10": [5.17, 1.86], "1.11": [5.17, 1.12],
+    "1.13": [5.17, 1.38], "1.14": [5.17, 1.77], "1.15": [5.17, 2.9], "1.17": [5.17, 1.38],
+    "1.18": [5.17, 2.9], "2.1": [4.97, 2.44], "2.3": [4.11, 2.34], "2.4": [4.97, 2.75],
+    "2.5": [4.97, 2.9], "2.6": [4.97, 2.81], "2.7": [4.97, 2.8], "2.8": [5.17, 3.7],
+    "2.9": [4.97, 2.33], "2.10": [4.63, 2.28], "2.11": [4.97, 2.9], "2.12": [4.63, 2.34],
+    "2.13": [5.17, 4.39], "3.1": [5.17, 3.68], "3.2": [3.31, 2.83], "3.3": [1.65, 0.71],
+    "3.4": [4.11, 1.88], "3.5": [5.17, 1.68], "3.6": [4.97, 2.9], "3.7": [5.17, 3.68],
+    "3.8": [5.17, 2.9], "3.9": [5.17, 2.9], "3.10": [5.17, 3.94], "3.11": [5.14, 2.83],
+    "3.12": [4.63, 2.98], "3.13": [5.17, 3.63], "3.14": [4.97, 2.9], "3.15": [4.11, 2.52],
+    "3.16": [4.97, 2.9], "3.17": [4.11, 2.47], "3.19": [5.17, 2.9],
+  };
+
+  test("the table has all 45 ASME B16.5-2025 material groups", () => {
+    expect(ASME_MATERIAL_GROUPS).toEqual(EXPECTED_GROUPS);
+    expect(Object.keys(PRESSURE_RATINGS_BY_TEMP_MPA)).toHaveLength(45);
+    expect(Object.keys(PRESSURE_RATINGS_MPA)).toHaveLength(45);
+  });
+
+  test("every group has all six classes, a 38 C row and non-increasing ratings", () => {
+    for (const group of EXPECTED_GROUPS) {
+      const table = PRESSURE_RATINGS_BY_TEMP_MPA[group];
+      const steps = Object.keys(table).map(Number).sort((a, b) => a - b);
+      expect(steps[0]).toBe(38);
+      expect(steps[steps.length - 1]).toBe(MAX_TEMPS[group] ?? 538);
+      for (const temp of steps) {
+        for (const cls of CLASSES) {
+          expect(typeof table[temp][cls]).toBe("number");
+          expect(table[temp][cls]).toBeGreaterThan(0);
+        }
+      }
+      for (const cls of CLASSES) {
+        for (let i = 1; i < steps.length; i += 1) {
+          // The published bar table rounds to 0.1 bar; allow a 0.01 MPa rounding step.
+          expect(table[steps[i]][cls]).toBeLessThanOrEqual(table[steps[i - 1]][cls] + 0.01);
+        }
+      }
+      expect(PRESSURE_RATINGS_MPA[group]).toEqual(table[38]);
+    }
+  });
+
+  test("new group anchors match the ASME B16.5-2025 SI tables", () => {
+    for (const [group, [at38, atMax]] of Object.entries(ANCHORS)) {
+      const maxTemp = MAX_TEMPS[group] ?? 538;
+      expect(asmePressureRatingMPa(group, 300, 38)).toBe(at38);
+      expect(asmePressureRatingMPa(group, 300, maxTemp)).toBe(atMax);
+    }
+    expect(asmePressureRatingMPa("1.3", 150, 38)).toBe(1.84);
+    expect(asmePressureRatingMPa("1.3", 2500, 38)).toBe(40);
+    expect(asmePressureRatingMPa("3.2", 150, 38)).toBe(1.27);
+    expect(asmePressureRatingMPa("3.2", 2500, 38)).toBe(27.6);
+    expect(asmePressureRatingMPa("3.19", 150, 538)).toBe(0.14);
+    expect(asmePressureRatingMPa("3.19", 2500, 538)).toBe(24.02);
+  });
+
+  test("interpolation uses each group's own temperature steps", () => {
+    // Group 2.3 steps are 400, 425, 454 C: 450 C is between 425 and 454.
+    expect(asmePressureRatingMPa("2.3", 300, 400)).toBe(2.42);
+    expect(asmePressureRatingMPa("2.3", 300, 425)).toBe(2.39);
+    expect(asmePressureRatingMPa("2.3", 300, 454)).toBe(2.34);
+    expect(asmePressureRatingMPa("2.3", 300, 439.5)).toBe(2.37);
+    // Group 3.10 ends at 343 C; 325 to 343 uses its own step.
+    expect(asmePressureRatingMPa("3.10", 300, 343)).toBe(3.94);
+    expect(asmePressureRatingMPa("3.10", 300, 334)).toBe(4);
+    // Group 3.11 ends at 371 C.
+    expect(asmePressureRatingMPa("3.11", 300, 325)).toBe(2.93);
+    expect(asmePressureRatingMPa("3.11", 300, 350)).toBe(2.86);
+    expect(asmePressureRatingMPa("3.11", 300, 371)).toBe(2.83);
+  });
+
+  test("no rating outside a group's table, for Class 400 or for an unknown group", () => {
+    expect(asmePressureRatingMPa("2.3", 300, 454)).toBe(2.34);
+    expect(asmePressureRatingMPa("2.3", 300, 455)).toBeUndefined();
+    expect(asmePressureRatingMPa("2.8", 300, 399)).toBe(3.7);
+    expect(asmePressureRatingMPa("2.8", 300, 400)).toBeUndefined();
+    expect(asmePressureRatingMPa("2.13", 300, 316)).toBe(4.39);
+    expect(asmePressureRatingMPa("2.13", 300, 317)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.1", 300, 425)).toBe(3.68);
+    expect(asmePressureRatingMPa("3.1", 300, 426)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.4", 300, 482)).toBe(1.88);
+    expect(asmePressureRatingMPa("3.4", 300, 483)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.10", 300, 343)).toBe(3.94);
+    expect(asmePressureRatingMPa("3.10", 300, 344)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.11", 300, 371)).toBe(2.83);
+    expect(asmePressureRatingMPa("3.11", 300, 372)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.17", 300, 316)).toBe(2.47);
+    expect(asmePressureRatingMPa("3.17", 300, 317)).toBeUndefined();
+    expect(asmePressureRatingMPa("1.2", 400, 38)).toBeUndefined();
+    expect(asmePressureRatingMPa("9.9", 300, 38)).toBeUndefined();
+    expect(asmePressureRatingMPa("1.2", 300, 539)).toBeUndefined();
+    expect(asmePressureRatingMPa("1.2", 300, -30)).toBeUndefined();
+    expect(asmePressureRatingMPa("3.19", 300, -29)).toBe(5.17);
   });
 });
 

@@ -1,4 +1,7 @@
 import { STANDARD_DB } from "./data.js";
+import { PRESSURE_RATINGS_BY_TEMP_MPA } from "./pressure-ratings.js";
+
+export { PRESSURE_RATINGS_BY_TEMP_MPA };
 
 export const CLASSES = [150, 300, 600, 900, 1500, 2500];
 export const AWWA_CLASSES = ["B", "D", "E", "F"];
@@ -31,73 +34,37 @@ export const MATERIALS = {
   },
 };
 
-// ASME B16.5 pressure-temperature ratings in MPa (-29 to 538 °C).
-// Carbon steel uses Group 1.1. SS316 / F316 uses Group 2.2.
-// Source: ASME B16.5 metric tables (2013-2020 editions) as compiled by Teshi Group.
-// Confirm against the licensed edition before design or purchase.
 export const DEFAULT_DESIGN_TEMP_C = 38;
 export const MIN_DESIGN_TEMP_C = -29;
 export const MAX_DESIGN_TEMP_C = 538;
 export const ASME_TEMPERATURE_STEPS_C = [38, 50, 100, 150, 200, 250, 300, 325, 350, 375, 400, 425, 450, 475, 500, 538];
+export const ASME_MATERIAL_GROUPS = Object.keys(PRESSURE_RATINGS_BY_TEMP_MPA);
 
-export const PRESSURE_RATINGS_BY_TEMP_MPA = {
-  "1.1": {
-    38: { 150: 1.96, 300: 5.1, 600: 10.21, 900: 15.32, 1500: 25.53, 2500: 42.55 },
-    50: { 150: 1.92, 300: 5.01, 600: 10.02, 900: 15.04, 1500: 25.06, 2500: 41.77 },
-    100: { 150: 1.77, 300: 4.66, 600: 9.32, 900: 13.98, 1500: 23.3, 2500: 38.83 },
-    150: { 150: 1.58, 300: 4.51, 600: 9.02, 900: 13.52, 1500: 22.54, 2500: 37.56 },
-    200: { 150: 1.38, 300: 4.38, 600: 8.76, 900: 13.14, 1500: 21.9, 2500: 36.5 },
-    250: { 150: 1.21, 300: 4.19, 600: 8.39, 900: 12.58, 1500: 20.97, 2500: 34.95 },
-    300: { 150: 1.02, 300: 3.98, 600: 7.96, 900: 11.95, 1500: 19.91, 2500: 33.18 },
-    325: { 150: 0.93, 300: 3.87, 600: 7.74, 900: 11.61, 1500: 19.36, 2500: 32.26 },
-    350: { 150: 0.84, 300: 3.76, 600: 7.51, 900: 11.27, 1500: 18.78, 2500: 31.3 },
-    375: { 150: 0.74, 300: 3.64, 600: 7.27, 900: 10.91, 1500: 18.18, 2500: 30.31 },
-    400: { 150: 0.65, 300: 3.47, 600: 6.94, 900: 10.42, 1500: 17.36, 2500: 28.93 },
-    425: { 150: 0.55, 300: 2.88, 600: 5.75, 900: 8.63, 1500: 14.38, 2500: 23.97 },
-    450: { 150: 0.46, 300: 2.3, 600: 4.6, 900: 6.9, 1500: 11.5, 2500: 19.17 },
-    475: { 150: 0.37, 300: 1.74, 600: 3.49, 900: 5.23, 1500: 8.72, 2500: 14.53 },
-    500: { 150: 0.28, 300: 1.18, 600: 2.35, 900: 3.53, 1500: 5.88, 2500: 9.79 },
-    538: { 150: 0.14, 300: 0.59, 600: 1.18, 900: 1.77, 1500: 2.95, 2500: 4.92 },
-  },
-  "2.2": {
-    38: { 150: 1.9, 300: 4.96, 600: 9.93, 900: 14.89, 1500: 24.82, 2500: 41.37 },
-    50: { 150: 1.84, 300: 4.81, 600: 9.62, 900: 14.43, 1500: 24.06, 2500: 40.09 },
-    100: { 150: 1.62, 300: 4.22, 600: 8.44, 900: 12.66, 1500: 21.1, 2500: 35.16 },
-    150: { 150: 1.48, 300: 3.85, 600: 7.7, 900: 11.55, 1500: 19.25, 2500: 32.08 },
-    200: { 150: 1.37, 300: 3.57, 600: 7.13, 900: 10.7, 1500: 17.83, 2500: 29.72 },
-    250: { 150: 1.21, 300: 3.34, 600: 6.68, 900: 10.01, 1500: 16.69, 2500: 27.81 },
-    300: { 150: 1.02, 300: 3.16, 600: 6.32, 900: 9.49, 1500: 15.81, 2500: 26.35 },
-    325: { 150: 0.93, 300: 3.09, 600: 6.18, 900: 9.27, 1500: 15.44, 2500: 25.74 },
-    350: { 150: 0.84, 300: 3.03, 600: 6.07, 900: 9.1, 1500: 15.16, 2500: 25.27 },
-    375: { 150: 0.74, 300: 2.99, 600: 5.98, 900: 8.96, 1500: 14.94, 2500: 24.9 },
-    400: { 150: 0.65, 300: 2.94, 600: 5.89, 900: 8.83, 1500: 14.72, 2500: 24.53 },
-    425: { 150: 0.55, 300: 2.91, 600: 5.83, 900: 8.74, 1500: 14.57, 2500: 24.29 },
-    450: { 150: 0.46, 300: 2.88, 600: 5.77, 900: 8.65, 1500: 14.42, 2500: 24.04 },
-    475: { 150: 0.37, 300: 2.87, 600: 5.73, 900: 8.6, 1500: 14.34, 2500: 23.89 },
-    500: { 150: 0.28, 300: 2.82, 600: 5.65, 900: 8.47, 1500: 14.09, 2500: 23.5 },
-    538: { 150: 0.14, 300: 2.52, 600: 5.0, 900: 7.52, 1500: 12.55, 2500: 20.89 },
-  },
-};
+export const PRESSURE_RATINGS_MPA = Object.fromEntries(
+  Object.entries(PRESSURE_RATINGS_BY_TEMP_MPA).map(([group, table]) => [group, table[DEFAULT_DESIGN_TEMP_C]]),
+);
 
-export const PRESSURE_RATINGS_MPA = {
-  "1.1": PRESSURE_RATINGS_BY_TEMP_MPA["1.1"][DEFAULT_DESIGN_TEMP_C],
-  "2.2": PRESSURE_RATINGS_BY_TEMP_MPA["2.2"][DEFAULT_DESIGN_TEMP_C],
-};
-
-/** ASME B16.5 rating in MPa. Linear interpolation between table steps; no extrapolation. */
+/** ASME B16.5 rating in MPa. Linear interpolation between the group's table steps; no extrapolation. */
 export function asmePressureRatingMPa(group, designClass, designTempC = DEFAULT_DESIGN_TEMP_C) {
   const table = PRESSURE_RATINGS_BY_TEMP_MPA[group];
   const cls = normalizeClass(designClass);
-  if (!table || table[DEFAULT_DESIGN_TEMP_C][cls] === undefined) return undefined;
+  if (!table) return undefined;
   const temp = Number(designTempC);
   if (!Number.isFinite(temp) || temp < MIN_DESIGN_TEMP_C || temp > MAX_DESIGN_TEMP_C) return undefined;
-  if (temp <= DEFAULT_DESIGN_TEMP_C) return table[DEFAULT_DESIGN_TEMP_C][cls];
-  for (let i = 1; i < ASME_TEMPERATURE_STEPS_C.length; i += 1) {
-    const t0 = ASME_TEMPERATURE_STEPS_C[i - 1];
-    const t1 = ASME_TEMPERATURE_STEPS_C[i];
+  const steps = Object.keys(table).map(Number).sort((a, b) => a - b);
+  if (!steps.length) return undefined;
+  const first = steps[0];
+  const last = steps[steps.length - 1];
+  if (temp <= first) return table[first][cls];
+  if (temp > last) return undefined;
+  if (temp === last) return table[last][cls];
+  for (let i = 1; i < steps.length; i += 1) {
+    const t0 = steps[i - 1];
+    const t1 = steps[i];
     if (temp <= t1) {
       const v0 = table[t0][cls];
       const v1 = table[t1][cls];
+      if (v0 === undefined || v1 === undefined || v0 === null || v1 === null) return undefined;
       if (temp === t1) return v1;
       const interpolated = v0 + ((v1 - v0) * (temp - t0)) / (t1 - t0);
       return Math.round((interpolated + 1e-9) * 100) / 100;

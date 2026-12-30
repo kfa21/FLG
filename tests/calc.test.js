@@ -456,6 +456,100 @@ describe("design temperature lookup", () => {
   });
 });
 
+describe("design pressure check", () => {
+  const base = {
+    designType: "Standard",
+    size: 24,
+    class: 300,
+    facing: "FF",
+    series: "Series A",
+    material: "CS",
+    designTempC: 38,
+    jointConfig: "blind",
+    jointQty: 1,
+  };
+
+  test("PASS when the design pressure is at or below the Group 1.1 rating", () => {
+    const pass = calculateItem({ ...base, designPressureMPa: 4.0 });
+    expect(pass.designPressureInputMPa).toBe(4);
+    expect(pass.pressureCheck).toMatchObject({
+      status: "PASS",
+      designPressureMPa: 4,
+      ratingMPa: 5.1,
+      marginPct: 21.6,
+    });
+    expect(pass.flags.some((flag) => flag.code === "design-pressure")).toBe(false);
+    const equal = calculateItem({ ...base, designPressureMPa: 5.1 });
+    expect(equal.pressureCheck.status).toBe("PASS");
+    expect(equal.pressureCheck.marginPct).toBe(0);
+  });
+
+  test("CHECK with a high-priority flag when the design pressure is above the rating", () => {
+    const check = calculateItem({ ...base, designPressureMPa: 5.5 });
+    expect(check.pressureCheck.status).toBe("CHECK");
+    expect(check.pressureCheck.marginPct).toBe(-7.8);
+    const flag = check.flags.find((f) => f.code === "design-pressure");
+    expect(flag).toBeDefined();
+    expect(flag.severity).toBe("high");
+    expect(flag.message).toContain("exceeds");
+    expect(flag.message).toContain("5.5 MPa");
+    expect(flag.message).toContain("5.1 MPa");
+  });
+
+  test("check follows the design temperature and material group", () => {
+    const cs200Pass = calculateItem({ ...base, designTempC: 200, designPressureMPa: 4.0 });
+    expect(cs200Pass.pressureCheck).toMatchObject({ status: "PASS", ratingMPa: 4.38 });
+    const cs200Check = calculateItem({ ...base, designTempC: 200, designPressureMPa: 4.5 });
+    expect(cs200Check.pressureCheck.status).toBe("CHECK");
+    const ss200Pass = calculateItem({ ...base, material: "SS", designTempC: 200, designPressureMPa: 3.5 });
+    expect(ss200Pass.pressureCheck).toMatchObject({ status: "PASS", ratingMPa: 3.57 });
+    const ss200Check = calculateItem({ ...base, material: "SS", designTempC: 200, designPressureMPa: 3.6 });
+    expect(ss200Check.pressureCheck).toMatchObject({ status: "CHECK", ratingMPa: 3.57 });
+    // Interpolated rating at 75 °C is 4.84 MPa for Group 1.1 Class 300.
+    const interp = calculateItem({ ...base, designTempC: 75, designPressureMPa: 4.85 });
+    expect(interp.pressureCheck).toMatchObject({ status: "CHECK", ratingMPa: 4.84 });
+  });
+
+  test("AWWA lines use the class working limit", () => {
+    const awwa = {
+      designType: "Standard",
+      size: 24,
+      class: "E",
+      facing: "FF",
+      series: "Series A",
+      material: "CS",
+      jointConfig: "pair",
+      jointQty: 1,
+    };
+    expect(calculateItem({ ...awwa, designPressureMPa: 1.8 }).pressureCheck).toMatchObject({ status: "PASS", ratingMPa: 1.896 });
+    const over = calculateItem({ ...awwa, designPressureMPa: 1.9 });
+    expect(over.pressureCheck.status).toBe("CHECK");
+    expect(over.pressureCheck.basis).toContain("AWWA C207");
+  });
+
+  test("blank design pressure skips the check and valid input does not change geometry or weight", () => {
+    const blank = calculateItem(base);
+    const empty = calculateItem({ ...base, designPressureMPa: "" });
+    expect(blank.designPressureInputMPa).toBeNull();
+    expect(blank.pressureCheck).toBeNull();
+    expect(empty.pressureCheck).toBeNull();
+    const pass = calculateItem({ ...base, designPressureMPa: 4.0 });
+    expect(pass.totalWeightKg).toBe(blank.totalWeightKg);
+    expect(pass.flangeOdMm).toBe(blank.flangeOdMm);
+    expect(pass.coverThkMm).toBe(blank.coverThkMm);
+    expect(pass.studQty).toBe(blank.studQty);
+    const check = calculateItem({ ...base, designPressureMPa: 9.0 });
+    expect(check.totalWeightKg).toBe(blank.totalWeightKg);
+    expect(check.coverThkMm).toBe(blank.coverThkMm);
+  });
+
+  test("rejects invalid design pressure input", () => {
+    expect(() => calculateItem({ ...base, designPressureMPa: "high" })).toThrow("Enter a design pressure in MPa.");
+    expect(() => calculateItem({ ...base, designPressureMPa: 0 })).toThrow("greater than 0 MPa");
+    expect(() => calculateItem({ ...base, designPressureMPa: -2 })).toThrow("greater than 0 MPa");
+  });
+});
+
 describe("verified AWWA C207 lookup rows", () => {
   const awwaRows = STANDARD_DB.filter((row) => row.standard === "AWWA C207");
 

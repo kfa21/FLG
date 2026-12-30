@@ -50,6 +50,7 @@ The tests check:
 - the single-item workbook example (dimensions, bolting, weights, and the corrected ASME hole);
 - the N7 BOM line against all workbook columns, and N1–N4 weights against the workbook with corrected ASME hole diameters;
 - the ASME B16.5 pressure-temperature table for Group 1.1 and Group 2.2, interpolation and range limits, and the effect of design temperature on ratings and geometry;
+- the optional design pressure check: PASS at or below the rating, CHECK with a high-priority note above it, material group and temperature dependence, AWWA class limits, input validation, and no change to geometry or weight;
 - all 132 verified ASME B16.47 rows against a reference fixture extracted from ASME B16.47-2025 tables 32–42 and General Note (h);
 - all 108 verified AWWA C207 rows against a reference fixture extracted from ANSI/AWWA C207-18 Tables 2, 3 and 4, plus AWWA class ratings and FF facing checks;
 - the corrected sample lines N5, N6, N8, V-202 and the non-standard HX-101 Body Girth, HX-101 Channel Cover and V-201 Top Body Flange, and the sample totals: 19 joints, 556 studs, 1,112 nuts, 28,249.7 kg;
@@ -82,6 +83,7 @@ The default mode uses workbook R.01 arithmetic with verified ASME B16.47 data, A
 
 - pressure ratings: ASME B16.5 at the design temperature from −29 to 538 °C, default 38 °C, with linear interpolation between table steps. At 38 °C Group 1.1 carbon steel gives 1.96, 5.10, 10.21, 15.32, 25.53, 42.55 MPa and Group 2.2 SS316 gives 1.90, 4.96, 9.93, 14.89, 24.82, 41.37 MPa for Classes 150–2500. At 100 °C these fall to 1.77, 4.66, 9.32, 13.98, 23.30, 38.83 MPa and 1.62, 4.22, 8.44, 12.66, 21.10, 35.16 MPa. AWWA C207 working limits: Class B 0.593 MPa, Class D 1.207 MPa through NPS 12 and 1.034 MPa above NPS 12, Class E 1.896 MPa, Class F 2.068 MPa; AWWA limits do not vary with this temperature input;
 - design temperature effect: 38 °C is the top of the −29 to 38 °C row and gives the highest ASME rating. Above 38 °C the rating falls. Standard flange OD, BCD, thickness and bolting stay fixed; standard blind cover thickness and non-standard geometry and weight follow the lower pressure. All sample lines stay at 38 °C;
+- design pressure check: enter an optional design pressure in MPa on the Quick Calculator or a BOM line. The app compares it with the rating for the material group and design temperature. PASS means the design pressure is at or below the rating. CHECK means it is above the rating and adds a high-priority QA note. AWWA lines compare with the class working limit. A blank input skips the check. The design pressure input does not change geometry or weight;
 - material density: 7,850 kg/m³ for A105 carbon steel and 7,930 kg/m³ for SS316, used for flanges, covers, studs and nuts;
 - allowable bolt stress: 172.4 MPa for B7, 129.6 MPa for B8M Cl.2;
 - gasket factors: spiral-wound RF/FF `m = 3.0`, `y = 69 MPa`; RTJ ring `m = 5.5`, `y = 179.3 MPa`;
@@ -100,6 +102,7 @@ The workbook file available for this project was the extracted sheet content, no
 - Read **AUDIT.md** or the in-app **Audit & QA** page before using results.
 - The ASME B16.47 Series A/B rows were replaced with values from ASME B16.47-2025 tables 32–42 and General Note (h). Confirm against your licensed copy and project specification before fabrication.
 - Because verified B16.47 data, the blind-cover stack fix, SS316 Group 2.2 / 7930 kg/m³ and ASME B16.5 hole clearance are now the default, eleven sample lines differ from workbook R.01 in at least one column. N1–N4 differ in the hole column only and keep the workbook weights. N5, N6, N8, V-202 and the non-standard lines change weights; only N7 matches every workbook column. The sample total is 28,249.7 kg, compared with 25,877.3 kg in the workbook.
+- The design pressure input is only a check against the selected rating. It does not resize the flange or cover. For non-standard items, change the pressure class, material or temperature to change the geometry.
 - The sample stays at the default 38 °C rating basis. This is the highest ASME B16.5 rating row, not a typical hot-service rating. At 200 °C, Group 1.1 Class 300 falls from 5.10 to 4.38 MPa and Group 2.2 Class 300 falls from 4.96 to 3.57 MPa. At 500 °C the Class 300 values are 1.18 and 2.82 MPa. Check the expected metal temperature before use. The temperature table covers only Groups 1.1 and 2.2 and comes from a public compilation of ASME B16.5 metric tables (2013–2020 editions); confirm the project edition. Carbon steel has a graphitisation concern above about 425 °C.
 - AWWA C207 uses the tabulated NPS values from 4 to 60 only. Class F stops at NPS 48. AWWA C207-18 was used because it is the publicly verified edition; confirm against the project's licensed current edition.
 - AWWA flange ID is not stored in the lookup row; the app uses NPS × 25.4 mm as the reference bore for weights. Confirm the ordered flange ID for NPS 26 and larger.
@@ -114,5 +117,5 @@ The workbook file available for this project was the extracted sheet content, no
 - **Add line** appends a default NPS 24 Class 300 pair.
 - Duplicate / delete buttons are at the right end of each row.
 - Click a **QA badge** to see the flags, bolt-pitch check, torque basis and recommendations for that line.
-- The BOM has **Bolt pitch / wrench clearance**, **Assembly torque N·m / stud** and **Recommendation** columns.
+- The BOM has **Design p. MPa** input and **Pressure check** (PASS/CHECK) columns, plus **Bolt pitch / wrench clearance**, **Assembly torque N·m / stud** and **Recommendation** columns.
 - **Reset sample** restores the 12 workbook lines.

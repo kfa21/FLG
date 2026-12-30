@@ -207,7 +207,17 @@ What changes when the temperature changes:
 - **AWWA C207 rows:** pressure stays at the class working limit and does not change with temperature.
 - **Sample total:** stays **28,249.7 kg** because all sample lines are at 38 °C.
 
-The current app shows the rating and uses it for cover and non-standard geometry; it does not compare the rating with a separate user design pressure. Before final issue, enter the expected metal temperature and confirm the project rating basis.
+The app shows the rating and uses it for cover and non-standard geometry. Before final issue, enter the expected metal temperature and confirm the project rating basis.
+
+### Design pressure check
+
+Each Quick Calculator item and BOM line also takes an optional **design pressure in MPa**. The app compares it with the rating at the selected material group and design temperature:
+
+- **PASS** when the design pressure is at or below the rating (margin shown as a percentage);
+- **CHECK** when the design pressure is above the rating. A high-priority QA note gives the over-pressure percentage and recommends a higher class or material, or a lower design pressure or temperature.
+- **Blank** skips the check. AWWA C207 lines compare with the class working limit.
+
+The design pressure input is a check only. It does not change flange, cover or bolting geometry or weights.
 
 ## 9. Remaining findings
 
@@ -273,8 +283,8 @@ The verified lookup raises the sample by **+3,006.4 kg**, mostly from V-202 (+2,
 
 ## 12. What the web app does with these findings
 
-- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 temperature-dependent ratings (sample at 38 °C), Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). N7 matches every workbook R.01 column. Single-item weights and N1–N4 weights match the workbook, while the B16.5 holes use the ASME rule. N5, N6, N8, V-202 and the non-standard lines use the corrected rules.
+- Default calculations use the verified ASME B16.47-2025 and AWWA C207-18 rows, the one-flange non-standard blind-cover stack, ASME B16.5 temperature-dependent ratings (sample at 38 °C), Group 2.2 ratings for SS316, 7930 kg/m³ for SS316 studs and nuts, and ASME B16.5 hole clearance. An optional design pressure input gives a PASS/CHECK result against the rating for the material group and design temperature. AWWA C207 is selected by class letters B, D, E or F for standard sizes NPS 4–60 (Class F through NPS 48). N7 matches every workbook R.01 column. Single-item weights and N1–N4 weights match the workbook, while the B16.5 holes use the ASME rule. N5, N6, N8, V-202 and the non-standard lines use the corrected rules.
 - The **Audit & QA** page records the resolved B16.47 replacement, AWWA C207 replacement, blind-cover fix, SS316 pressure/density fixes, design temperature lookup, ASME hole rule and bolting check/torque method, lists the remaining findings with evidence, and shows the impact scenario.
 - BOM rows show **QA badges**, **bolt pitch / wrench clearance**, **assembly torque (N·m)** and **recommendation** columns. Verified B16.47 and AWWA rows and corrected blind covers no longer show the old high warnings.
 - The **Standard Data** page marks all 132 ASME B16.47 and 108 AWWA C207 rows **Verified** and keeps the 109 B16.5 rows marked **Imported**.
-- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the ASME B16.5 pressure-temperature table and interpolation, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.
+- `tests/calc.test.js` locks the N7 workbook line, N1–N4 weights and corrected holes, the 3 corrected B16.47 lines, the 3 corrected non-standard lines, the SS316 N8 line, SS316 Group 2.2 ratings and 7930 kg/m³ fasteners, ASME B16.5 clearance through 2-1/4 in, the ASME B16.5 pressure-temperature table and interpolation, the design pressure PASS/CHECK rule, the 132-row B16.47 and 108-row AWWA fixtures, AWWA class ratings/FF facing, wrench/torque checks, the verified sample totals and the audit impact totals.

@@ -401,6 +401,9 @@ export function calculateItem(input) {
   const jointQty = Number(input.jointQty ?? 1);
   const rawDesignTemp = input.designTempC;
   const designTempC = rawDesignTemp === undefined || rawDesignTemp === null || rawDesignTemp === "" ? DEFAULT_DESIGN_TEMP_C : Number(rawDesignTemp);
+  const rawDesignPressure = input.designPressureMPa;
+  const hasDesignPressure = rawDesignPressure !== undefined && rawDesignPressure !== null && rawDesignPressure !== "";
+  const designPressureInputMPa = hasDesignPressure ? Number(rawDesignPressure) : null;
   const awwaClass = isAwwaClass(designClass);
 
   if (!DESIGN_TYPES.includes(designType)) throw new FlangeCalcError("Select a valid design type.");
@@ -416,6 +419,10 @@ export function calculateItem(input) {
   if (!Number.isFinite(designTempC)) throw new FlangeCalcError("Enter a design temperature in °C.");
   if (designTempC < MIN_DESIGN_TEMP_C || designTempC > MAX_DESIGN_TEMP_C) {
     throw new FlangeCalcError(`ASME B16.5 ratings cover ${MIN_DESIGN_TEMP_C} to ${MAX_DESIGN_TEMP_C} °C. Enter a design temperature in that range.`);
+  }
+  if (hasDesignPressure) {
+    if (!Number.isFinite(designPressureInputMPa)) throw new FlangeCalcError("Enter a design pressure in MPa.");
+    if (designPressureInputMPa <= 0) throw new FlangeCalcError("Design pressure must be greater than 0 MPa.");
   }
 
   if (designType === "Non-Standard") {
@@ -437,6 +444,21 @@ export function calculateItem(input) {
   const pressureRatingBasis = isAwwa
     ? `AWWA C207 Class ${designClass} working limit`
     : `ASME B16.5 Group ${pressureGroup} at ${designTempC} °C`;
+  let pressureCheck = null;
+  if (hasDesignPressure) {
+    const pass = designPressureInputMPa <= designPressureMPa + 1e-9;
+    const marginPct = roundTo(((designPressureMPa - designPressureInputMPa) / designPressureMPa) * 100, 1);
+    pressureCheck = {
+      status: pass ? "PASS" : "CHECK",
+      designPressureMPa: designPressureInputMPa,
+      ratingMPa: designPressureMPa,
+      basis: pressureRatingBasis,
+      marginPct,
+      message: pass
+        ? `Design pressure ${designPressureInputMPa} MPa is within the ${pressureRatingBasis} rating of ${designPressureMPa} MPa (margin ${marginPct}%).`
+        : `Design pressure ${designPressureInputMPa} MPa exceeds the ${pressureRatingBasis} rating of ${designPressureMPa} MPa (over by ${Math.abs(marginPct)}%). Select a higher class or material, or lower the design pressure or temperature.`,
+    };
+  }
   const gasket = isAwwa ? GASKET_FACTORS.FF : GASKET_FACTORS[facing];
   const density = material.densityKgM3;
   const boltAllowableMPa = material.boltAllowableMPa;
@@ -564,6 +586,13 @@ export function calculateItem(input) {
   const totalWeightKg = roundTo(jointAssemblyWeightKg * jointQty, 1);
 
   const flags = [];
+  if (pressureCheck && pressureCheck.status === "CHECK") {
+    flags.push({
+      code: "design-pressure",
+      severity: "high",
+      message: pressureCheck.message,
+    });
+  }
   if (!isAwwa && designTempC !== DEFAULT_DESIGN_TEMP_C) {
     const changePct = roundTo(((designPressureMPa - ratingAt38MPa) / ratingAt38MPa) * 100, 1);
     flags.push({
@@ -619,6 +648,8 @@ export function calculateItem(input) {
     applicableStandard,
     isAwwa,
     designPressureMPa,
+    designPressureInputMPa,
+    pressureCheck,
     ratingAt38MPa,
     pressureRatingBasis,
     pressureGroup,

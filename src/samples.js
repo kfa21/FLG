@@ -23,6 +23,7 @@ export const DEFAULT_SINGLE_ITEM = {
   series: "Series A",
   material: "CS",
   designTempC: 38,
+  designPressureMPa: "",
   jointConfig: "blind",
 };
 

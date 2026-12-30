@@ -298,6 +298,15 @@ function calculatorHtml() {
             </div>
 
             <div class="field">
+              <label for="singlePressure">Design pressure <span class="tag">Optional · MPa</span></label>
+              <div class="input-suffix">
+                <input class="control" id="singlePressure" name="designPressureMPa" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(s.designPressureMPa ?? "")}" placeholder="Optional" />
+                <span>MPa</span>
+              </div>
+              <span class="field-hint">${isAwwa ? "Compared with the AWWA C207 class working limit." : "Compared with the ASME B16.5 rating for this material group and temperature. Leave blank to skip."}</span>
+            </div>
+
+            <div class="field">
               <label for="singleJoint">Joint configuration <span class="tag">Stack-up</span></label>
               <div class="select-wrap">
                 <select id="singleJoint" name="jointConfig">${optionsHtml(JOINT_CONFIGS, s.jointConfig, jointLabel)}</select>
@@ -394,7 +403,9 @@ function resultHtml(r) {
                 <tr><td>Applicable design standard</td><td class="val">${esc(r.applicableStandard)}</td><td class="unit">—</td></tr>
                 <tr><td>Design temperature</td><td class="val">${trimNum(r.designTempC, 1)}</td><td class="unit">°C</td></tr>
                 <tr><td>Pressure rating basis</td><td class="val">${esc(r.pressureRatingBasis)}</td><td class="unit">—</td></tr>
-                <tr><td>Design pressure equivalent</td><td class="val">${trimNum(r.designPressureMPa, 2)}</td><td class="unit">MPa</td></tr>
+                <tr><td>Pressure rating (design basis)</td><td class="val">${trimNum(r.designPressureMPa, 2)}</td><td class="unit">MPa</td></tr>
+                <tr><td>Design pressure (input)</td><td class="val">${r.designPressureInputMPa === null ? "—" : trimNum(r.designPressureInputMPa, 2)}</td><td class="unit">MPa</td></tr>
+                <tr><td>Pressure check <span class="note">Against the rating at this group and temperature</span></td><td class="val">${r.pressureCheck ? `<span class="pill ${r.pressureCheck.status === "PASS" ? "teal" : "red"}">${r.pressureCheck.status}</span>` : "—"}</td><td class="unit">${r.pressureCheck ? `rating ${trimNum(r.pressureCheck.ratingMPa, 2)} MPa` : "—"}</td></tr>
                 <tr><td>Material density</td><td class="val">${fmt(r.densityKgM3, 0)}</td><td class="unit">kg/m³</td></tr>
                 <tr><td>Allowable bolt stress (Sa)</td><td class="val">${fmt(r.boltAllowableMPa, 1)}</td><td class="unit">MPa</td></tr>
                 <tr><td>Gasket factor m / seating y</td><td class="val">${r.gasket.m.toFixed(1)} / ${r.gasket.yMPa}</td><td class="unit">— / MPa</td></tr>
@@ -471,6 +482,7 @@ function readSingleForm(form) {
     series: fd.get("series") || state.single.series || "Series A",
     material: fd.get("material") || "CS",
     designTempC: fd.get("designTempC") === "" || fd.get("designTempC") === null ? "" : Number(fd.get("designTempC")),
+    designPressureMPa: fd.get("designPressureMPa") === "" || fd.get("designPressureMPa") === null ? "" : Number(fd.get("designPressureMPa")),
     jointConfig: fd.get("jointConfig") || "pair",
   };
 }
@@ -570,8 +582,8 @@ function bomHtml() {
             <tr>
               <th rowspan="2" class="col-item">#</th>
               <th rowspan="2" class="col-tag">Tag / nozzle</th>
-              <th colspan="9" class="group-start">Joint inputs</th>
-              <th colspan="3" class="group-start">Selection</th>
+              <th colspan="10" class="group-start">Joint inputs</th>
+              <th colspan="4" class="group-start">Selection</th>
               <th colspan="10" class="group-start">Dimensions &amp; bolting</th>
               <th colspan="3" class="group-start">Bolting checks</th>
               <th colspan="3" class="group-start">Weights</th>
@@ -585,10 +597,12 @@ function bomHtml() {
               <th>Facing</th>
               <th>Series</th>
               <th>Material</th>
+              <th>Design p. MPa</th>
               <th>Temp °C</th>
               <th>Joint configuration</th>
               <th>Applicable standard</th>
-              <th>Press. MPa</th>
+              <th>Rating MPa</th>
+              <th>Pressure check</th>
               <th>Bore mm</th>
               <th>Stud Ø in</th>
               <th>Hole Ø mm</th>
@@ -615,8 +629,8 @@ function bomHtml() {
             <tr>
               <td colspan="2" class="foot-label">GRAND TOTAL · ${state.bom.length} lines</td>
               <td class="foot-num">${totals.jointQty}</td>
-              <td colspan="8">${calc.invalidCount ? `${calc.invalidCount} line(s) need input` : "All lines calculated"}</td>
-              <td colspan="3"></td>
+              <td colspan="9">${calc.invalidCount ? `${calc.invalidCount} line(s) need input` : "All lines calculated"}</td>
+              <td colspan="4"></td>
               <td colspan="3"></td>
               <td class="foot-num">${totals.totalStuds.toLocaleString("en-US")}</td>
               <td class="foot-num">${totals.totalNuts.toLocaleString("en-US")}</td>
@@ -632,7 +646,7 @@ function bomHtml() {
       </div>
 
       <div class="bom-footnote">
-        <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header. Temp is the design temperature in °C (ASME B16.5 range −29 to 538 °C; default 38 °C). AWWA C207 class limits do not vary with temperature.</span>
+        <span>Size is NPS for Standard and ID in mm for Non-Standard; units are shown in the column header. Temp is the design temperature in °C (ASME B16.5 range −29 to 538 °C; default 38 °C). Design p. is an optional design pressure in MPa: the pressure check shows PASS when it is at or below the rating for the material group and temperature, and CHECK when it is above. AWWA C207 class limits do not vary with temperature.</span>
         <span>ASME B16.47-2025 and AWWA C207-18 rows are verified. Wrench check assumes a heavy-hex nut width across flats of 1.6 × stud diameter and a 12.7 mm minimum adjacent gap. Assembly torque uses T = K × F × d with K = 0.20 and F = bolt allowable stress × tensile stress area; confirm with the project bolting procedure.</span>
       </div>
     </section>
@@ -670,6 +684,7 @@ function bomRowHtml(line) {
     <td class="input-cell">
       <select class="cell-select w-material" data-index="${i}" data-field="material" aria-label="Material for line ${i + 1}">${optionsHtml(Object.keys(MATERIALS), line.material, materialLabel)}</select>
     </td>
+    <td class="input-cell"><input class="cell-input w-press" data-index="${i}" data-field="designPressureMPa" type="number" min="0" step="0.01" value="${esc(line.designPressureMPa ?? "")}" placeholder="—" aria-label="Design pressure in MPa for line ${i + 1}" /></td>
     <td class="input-cell"><input class="cell-input w-temp" data-index="${i}" data-field="designTempC" type="number" min="${MIN_DESIGN_TEMP_C}" max="${MAX_DESIGN_TEMP_C}" step="1" value="${esc(line.designTempC ?? DEFAULT_DESIGN_TEMP_C)}" aria-label="Design temperature in degrees C for line ${i + 1}" /></td>
     <td class="input-cell">
       <select class="cell-select w-joint" data-index="${i}" data-field="jointConfig" aria-label="Joint configuration for line ${i + 1}">${optionsHtml(JOINT_CONFIGS, line.jointConfig, jointLabel)}</select>
@@ -677,13 +692,18 @@ function bomRowHtml(line) {
 
   let outputCells;
   if (!line.ok) {
-    outputCells = `<td class="error-cell" colspan="19">${esc(line.error)}</td>`;
+    outputCells = `<td class="error-cell" colspan="20">${esc(line.error)}</td>`;
   } else {
     const cover = r.coverThkMm > 0 ? trimNum(r.coverThkMm, 1) : "—";
     const pitch = r.boltPitchCheck;
+    const pcheck = r.pressureCheck;
+    const pcheckCell = pcheck
+      ? `<td class="calc-cell check-cell press-check ${pcheck.status === "PASS" ? "check-ok" : "check-fail"}" title="${esc(pcheck.message)}"><strong>${pcheck.status}</strong><span>${trimNum(pcheck.designPressureMPa, 2)} vs ${trimNum(pcheck.ratingMPa, 2)} MPa</span></td>`
+      : `<td class="calc-cell press-check">—</td>`;
     outputCells = `
       <td class="calc-cell col-std">${esc(r.applicableStandard)}</td>
       <td class="calc-cell num">${trimNum(r.designPressureMPa, 2)}</td>
+      ${pcheckCell}
       <td class="calc-cell num">${trimNum(r.boreIdMm, 1)}</td>
       <td class="calc-cell num">${trimNum(r.studDiaIn, 3)}</td>
       <td class="calc-cell num">${trimNum(r.holeDiaMm, 1)}</td>
@@ -757,7 +777,7 @@ function handleBomChange(event) {
   const field = el.dataset.field;
   if (!Number.isInteger(index) || !state.bom[index]) return;
   let value = el.value;
-  if (field === "jointQty" || field === "size" || field === "designTempC") value = value === "" ? "" : Number(value);
+  if (field === "jointQty" || field === "size" || field === "designTempC" || field === "designPressureMPa") value = value === "" ? "" : Number(value);
   else if (field === "class") value = parseClassValue(value);
   state.bom[index][field] = value;
   saveBom();
@@ -825,6 +845,7 @@ function openQaDialog(index) {
         <div><span>Line total</span><strong>${fmt(r.totalWeightKg, 1)} kg</strong></div>
         <div><span>Assembly torque / stud</span><strong>${fmt(r.assemblyTorqueNm, 0)} N·m</strong></div>
         <div><span>Bolt pitch check</span><strong>${r.boltPitchCheck.ok ? "Pass" : "Check"} · gap ${trimNum(r.boltPitchCheck.adjacentClearanceMm, 1)} mm</strong></div>
+        <div><span>Pressure check</span><strong>${r.pressureCheck ? `${r.pressureCheck.status} · ${trimNum(r.pressureCheck.designPressureMPa, 2)} vs ${trimNum(r.pressureCheck.ratingMPa, 2)} MPa` : "Not entered"}</strong></div>
       </div>
       ${
         r.flags.length
@@ -844,7 +865,7 @@ function openQaDialog(index) {
           ? `<div class="flag-note medium"><span class="flag-dot"></span><div><strong>Recommendation.</strong> ${esc(r.recommendation)}</div></div>`
           : ""
       }
-      <div class="flag-note info"><span class="flag-dot"></span><div><strong>Rating basis.</strong> ${esc(r.pressureRatingBasis)}. Design pressure ${trimNum(r.designPressureMPa, 2)} MPa. Standard flange dimensions do not change with temperature; standard blind cover thickness and non-standard geometry and weight follow this pressure.</div></div>
+      <div class="flag-note info"><span class="flag-dot"></span><div><strong>Rating basis.</strong> ${esc(r.pressureRatingBasis)}. Pressure rating ${trimNum(r.designPressureMPa, 2)} MPa.${r.pressureCheck ? ` Design pressure ${trimNum(r.pressureCheck.designPressureMPa, 2)} MPa → ${r.pressureCheck.status}.` : " No design pressure entered."} Standard flange dimensions do not change with temperature; standard blind cover thickness and non-standard geometry and weight follow this rating.</div></div>
       <div class="flag-note info"><span class="flag-dot"></span><div><strong>Torque basis.</strong> T = K × F × d; K = ${r.nutFactorK}; As = ${fmt(r.tensileStressAreaMm2, 1)} mm²; target preload = ${fmt(r.targetPreloadKN, 1)} kN. Use a calibrated torque wrench and confirm K for the actual lubricant.</div></div>
       <p class="toolbar-note">${high} high · ${medium} medium · ${r.flags.length - high - medium} info note(s). See Audit &amp; QA for the full review.</p>
       <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Close</button></div>
@@ -872,6 +893,7 @@ function addBomLine() {
     series: "Series A",
     material: "CS",
     designTempC: 38,
+    designPressureMPa: "",
     jointConfig: "pair",
   });
   saveBom();
@@ -890,7 +912,7 @@ function exportBomCsv() {
   const calc = calculateBom(state.bom);
   const headers = [
     "Item #", "Tag / Nozzle", "Joint Qty", "Design Type", "Size", "Class", "Facing", "Series", "Material",
-    "Design Temp (°C)", "Joint Configuration", "Applicable Standard", "Design Pressure (MPa)", "Pressure Rating Basis", "Bore / Reference (mm)",
+    "Design Temp (°C)", "Design Pressure Input (MPa)", "Joint Configuration", "Applicable Standard", "Design Pressure (MPa)", "Pressure Rating Basis", "Pressure Check", "Bore / Reference (mm)",
     "Stud Dia (in)", "Hole Dia (mm)", "Stud Qty / Joint", "Total Studs", "Total Nuts", "Flange OD (mm)",
     "BCD (mm)", "Flange Thk (mm)", "Cover / TS Thk (mm)", "Stud Length (mm)",
     "Bolt Pitch (mm)", "Adjacent Nut Gap (mm)", "Radial Wrench Clearance (mm)", "Hole Edge Distance (mm)",
@@ -900,14 +922,14 @@ function exportBomCsv() {
   ];
   const quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows = calc.lines.map((line) => {
-    const base = [line.index + 1, line.tag, line.jointQty, line.designType, line.size, line.class, line.facing, line.series, MATERIALS[line.material]?.label || line.material, line.designTempC ?? DEFAULT_DESIGN_TEMP_C, jointLabel(line.jointConfig)];
+    const base = [line.index + 1, line.tag, line.jointQty, line.designType, line.size, line.class, line.facing, line.series, MATERIALS[line.material]?.label || line.material, line.designTempC ?? DEFAULT_DESIGN_TEMP_C, line.designPressureMPa ?? "", jointLabel(line.jointConfig)];
     if (!line.ok) {
       return [...base, `ERROR: ${line.error}`, ...Array(headers.length - base.length - 1).fill("")];
     }
     const r = line.result;
     const pitch = r.boltPitchCheck;
     return [
-      ...base, r.applicableStandard, r.designPressureMPa, r.pressureRatingBasis, r.boreIdMm, r.studDiaIn, r.holeDiaMm, r.studQty,
+      ...base, r.applicableStandard, r.designPressureMPa, r.pressureRatingBasis, r.pressureCheck ? r.pressureCheck.status : "", r.boreIdMm, r.studDiaIn, r.holeDiaMm, r.studQty,
       r.totalStuds, r.totalNuts, r.flangeOdMm, r.bcdMm, r.flangeThkMm, r.coverThkMm, r.studLengthMm,
       pitch.pitchMm, pitch.adjacentClearanceMm, pitch.radialWrenchClearanceMm, pitch.edgeDistanceMm,
       pitch.ok ? "PASS" : "CHECK", r.assemblyTorqueNm, r.nutFactorK, r.tensileStressAreaMm2, r.targetPreloadKN,
@@ -1170,6 +1192,19 @@ const FINDINGS = [
   },
   {
     severity: "info",
+    title: "Added: design pressure input with PASS/CHECK against the rating",
+    text: "Every Quick Calculator item and BOM line now has an optional design pressure input in MPa. The app compares it with the pressure rating for the selected material group and design temperature. PASS means the design pressure is at or below the rating. CHECK means it is above the rating, and a high-priority QA note recommends a higher class or material, or a lower design pressure or temperature. For AWWA C207 lines the check uses the class working-pressure limit. The design pressure input does not change geometry or weight.",
+    evidence: [
+      "Group 1.1 Class 300 at 38 °C: rating 5.10 MPa; design 4.00 MPa → PASS; design 5.50 MPa → CHECK",
+      "Group 1.1 Class 300 at 200 °C: rating 4.38 MPa; design 4.00 MPa → PASS; design 4.50 MPa → CHECK",
+      "Group 2.2 Class 300 at 200 °C: rating 3.57 MPa; design 3.50 MPa → PASS; design 3.60 MPa → CHECK",
+      "AWWA C207 Class E: working limit 1.896 MPa; design 1.80 MPa → PASS; design 1.90 MPa → CHECK",
+      "Blank input skips the check; geometry and weights do not change",
+    ],
+    rec: "Enter the process design pressure, not the flange class rating. Confirm the design pressure and design temperature on the process data sheet before issue.",
+  },
+  {
+    severity: "info",
     title: "Resolved: bolt-hole clearance follows ASME B16.5 by default",
     text: "Computed bolt holes now use ASME B16.5 clearance: +1/8 in through 2-1/4 in studs and +1/4 in above that. This applies to the ASME B16.5 rows and the non-standard estimates. ASME B16.47 and AWWA C207 rows keep their tabulated hole diameters. The old hole-clearance flag is removed. Standard B16.5 weights stay the same because bolt holes are not deducted from flange volume.",
     evidence: [
@@ -1320,6 +1355,7 @@ function auditHtml() {
     { cls: "", svg: STAT_ICON.check, text: "Non-standard blind covers use one flange thickness: HX-101 cover 399 mm and V-201 cover 482 mm." },
     { cls: "", svg: STAT_ICON.check, text: "SS316 rows use ASME B16.5 Group 2.2 pressure ratings and 7930 kg/m³ for studs and nuts." },
     { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 ratings follow the design temperature from −29 to 538 °C. The sample uses 38 °C, the highest rating row." },
+    { cls: "", svg: STAT_ICON.check, text: "Optional design pressure on Quick Calculator and BOM lines gives PASS when it is within the rating and CHECK with a high-priority note when it is above." },
     { cls: "", svg: STAT_ICON.check, text: `${awwaCount} AWWA C207 rows match ANSI/AWWA C207-18 Tables 2–4; Classes B/D/E cover NPS 4–60 and Class F covers NPS 4–48.` },
     { cls: "", svg: STAT_ICON.check, text: "ASME B16.5 rows use +1/8 in hole clearance through 2-1/4 in studs (+1/4 in above); B16.47 and AWWA rows use tabulated hole diameters." },
     { cls: "warn", svg: STAT_ICON.warn, text: "Bolt pitch/wrench check flags tight access: sample HX-101 has 2.2 mm adjacent nut gap. Assembly torque uses K = 0.20 and bolt allowable stress × tensile area." },
@@ -1351,7 +1387,7 @@ function auditHtml() {
       <aside class="audit-side">
         <section class="panel impact-card">
           <h3>Impact on the sample BOM</h3>
-          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, the ASME B16.5 hole-clearance rule, and the 38 °C design temperature basis for all sample lines.</p>
+          <p class="sub">The current default includes verified B16.47 data, the one-flange blind-cover stack, the SS316 Group 2.2 and 7930 kg/m³ fixes, the ASME B16.5 hole-clearance rule, the 38 °C design temperature basis and the optional design pressure check for all sample lines.</p>
           <table class="impact-table">
             <thead><tr><th>Basis</th><th>Total weight</th><th>Change</th></tr></thead>
             <tbody>
